@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from ..errors import BrokerError
 from . import cdp
@@ -16,14 +16,9 @@ from . import cdp
 @dataclass(frozen=True)
 class Identity:
     host: str
-    security_state: str      # Chrome's verdict: "secure", "neutral", "insecure", ...
     subject: str
     issuer: str
-    valid_to: int            # unix seconds
     sha256: str              # leaf certificate fingerprint
-
-    def as_dict(self) -> dict:
-        return asdict(self)
 
 
 def _name_matches(name: str, host: str) -> bool:
@@ -68,8 +63,8 @@ async def read(page) -> Identity:
     if c.get("certificateNetworkError") or c.get("certificateHasWeakSignature"):
         raise BrokerError(f"certificate problem on {host}")
     leaf = base64.b64decode(chain[0])
-    ident = Identity(host, v["securityState"], c.get("subjectName", ""), c.get("issuer", ""),
-                     int(c.get("validTo", 0)), hashlib.sha256(leaf).hexdigest())
+    ident = Identity(host, c.get("subjectName", ""), c.get("issuer", ""),
+                     hashlib.sha256(leaf).hexdigest())
     # Chrome already matched the name; checked again here from the certificate itself.
     if not any(_name_matches(n, host) for n in cert_names(leaf)):
         raise BrokerError(f"certificate {ident.subject} does not cover {host}")

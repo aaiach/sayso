@@ -1,14 +1,13 @@
-"""User-run CLI, one subcommand per use case. Dry run unless --fill. Nothing is ever submitted.
+"""User-run CLI. Fills take the same request as the MCP tool (site, secret, target, label),
+as JSON, and go through the same code. Nothing is ever submitted.
 
-  python -m broker.cli card            --site shop.example.com [--label "My Visa"] --fill
-  python -m broker.cli cvc             --site shop.example.com [--label "My Visa ••4242"] --fill
-  python -m broker.cli password        --site app.example.com [--username user@example.com] --fill
-  python -m broker.cli otp             --site bank.example.com [--label "Bank SMS code"] --fill
+  python -m broker.cli check '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
+  python -m broker.cli fill  '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
 
-Each fill asks for approval on the paired phone or on this computer (see channel.py), like the
-MCP tool. One-time setup, run directly in a terminal: setup (secret store check + phone
-pairing), pair, unpair. Card vault: add-card, cards, prefer-card <id>, remove-card <id>
-(cards/cli.py).
+check is a dry run (no approval, no clicks). fill asks for approval on the paired phone or on
+this computer (channel.py). One-time setup, run in a terminal: setup (secret store check +
+phone pairing), pair, unpair. Card vault: add-card, cards, prefer-card <id>, remove-card <id>,
+serve-phone (cards/cli.py).
 
 Prints one JSON line of masked results. Errors print their type only when unexpected.
 """
@@ -19,98 +18,64 @@ import asyncio
 import json
 import sys
 
-from . import trust_store
-from . import setup_wizard
-from .browser import cdp, identity
+from . import setup_wizard, spec
 from .cards import cli as cards_cli
 from .errors import BrokerError, masked
-from .flows import direct, otp
 
 
 def _args():
     ap = argparse.ArgumentParser(prog="broker")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    for name in ("card", "cvc", "password", "otp"):
-        p = sub.add_parser(name)
-        p.add_argument("--site", required=True, help="top-level host of the open tab")
-        p.add_argument("--fill", action="store_true", help="really fill (default: dry run)")
-        if name == "password":
-            p.add_argument("--username")
-        if name in ("card", "cvc", "otp"):
-            p.add_argument("--label", default="card")
-    sub.add_parser("setup")
-    sub.add_parser("pair")
-    sub.add_parser("unpair")
+    for name in ("check", "fill"):
+        sub.add_parser(name).add_argument("request", help="JSON: site, secret, target, label")
+    for name in ("setup", "pair", "unpair"):
+        sub.add_parser(name)
     cards_cli.add_parsers(sub)
     return ap.parse_args()
 
 
-def _unpair() -> dict:
+def _unpair(_a) -> dict:
     from .phone import keys
     keys.forget_device()
     return {"status": "unpaired"}
 
 
-def _pair() -> dict:
+def _pair(_a) -> dict:
     from .phone import pair
     return pair.pair()
 
 
-SETUP = {"setup": setup_wizard.run, "pair": _pair, "unpair": _unpair}
+async def _check(a) -> dict:
+    from . import inspect_target
+    return await inspect_target.check(spec.parse(json.loads(a.request)))
 
 
-async def _run(a) -> dict:
-    if a.cmd in SETUP:
-        return SETUP[a.cmd]()
-    if a.cmd in cards_cli.COMMANDS:
-        return cards_cli.COMMANDS[a.cmd](a)
-    from playwright.async_api import async_playwright
-    async with async_playwright() as p:
-        page = await cdp.find_page(await p.chromium.connect_over_cdp(cdp.CDP_URL), a.site)
-        if not a.fill:
-            ident = await identity.read(page)          # refuse insecure sites before any UI
-            out = await _dry(page, a)
-            out["site"] = {"chrome": ident.security_state, "subject": ident.subject, "issuer": ident.issuer,
-                           "sha256": ident.sha256[:16], "warnings": list(trust_store.warnings(ident))}
-            return out
-        approver = _approver()
-        if a.cmd == "card":
-            return await direct.fill_card(page, approver, a.label)
-        if a.cmd == "cvc":
-            return await direct.fill_cvc(page, approver, a.label)
-        if a.cmd == "otp":
-            return await otp.fill_otp(page, approver, a.label)
-        return await direct.fill_password(page, approver, a.username)
-
-
-def _approver():
+async def _fill(a) -> dict:
     import time
     from . import channel, runner
+    s = spec.parse(json.loads(a.request))
     deadline = time.time() + 170
-    return runner.Expiring(channel.approver(channel.which(), deadline), deadline)
+    approver = runner.Expiring(channel.approver(channel.which(), deadline), deadline)
+    return await runner.execute(s, approver)
 
 
-async def _dry(page, a) -> dict:
-    """Dry runs: everything up to (not including) committing a value."""
-    if a.cmd == "otp":
-        frame, boxes = await otp.find_boxes(page)
-        return {"status": "dry_run_ok", "frame": cdp.host(frame.url), "boxes": len(boxes)}
-    sel = {"card": direct.CARD_NUMBER, "cvc": direct.CARD_CVC, "password": direct.PASSWORD}[a.cmd]
-    frame, loc = await cdp.find_field(page, sel, a.cmd)
-    return {"status": "dry_run_ok", "frame": cdp.host(frame.url), "field": sel,
-            "empty": not (await cdp.masked(loc))["filled"]}
+COMMANDS = {"setup": lambda a: setup_wizard.run(), "pair": _pair, "unpair": _unpair,
+            "check": lambda a: asyncio.run(_check(a)), "fill": lambda a: asyncio.run(_fill(a)),
+            **cards_cli.COMMANDS}
 
 
 def main():
     a = _args()
     try:
-        out = asyncio.run(_run(a))
+        out = COMMANDS[a.cmd](a)
     except BrokerError as e:
         sys.exit(f"FAIL: {e}")
+    except json.JSONDecodeError:
+        sys.exit("FAIL: the request isn't valid JSON")
     except Exception as e:  # secrets may be in scope: never print exception details
         sys.exit(f"FAIL: {masked(e)}")
     print(json.dumps(out))
-    if getattr(a, "fill", False):
+    if a.cmd == "fill":
         print("Nothing was submitted. Review the page before continuing.")
 
 

@@ -1,6 +1,7 @@
-// Approvals, phone side: read each request (Noise KK msg 1), show it, send the decision (msg 2).
-// The decision is bound to this exact request by the handshake; a tampered request fails to
-// decrypt and is never shown.
+// Exchanges, phone side: read each request from the computer (Noise KK msg 1) and answer it
+// (msg 2). Approvals are shown to the user; "cards" requests are answered by the Cards screen
+// with its pending command. The answer is bound to this exact request by the handshake; a
+// tampered request fails to decrypt and is never used.
 import { Handshake } from "./noise.js";
 import * as relay from "./relay.js";
 import * as store from "./store.js";
@@ -20,8 +21,12 @@ async function handle(pairing, env, ui) {
   }
   if (R.id !== env.id) return;
   if (R.expires * 1000 < Date.now()) return ui.notice("A request arrived after it had expired.");
-  const got = await ui.ask(R);         // {decision: "approve" | "deny", secrets} | null (expired)
   await store.set("seen", [...seen.slice(-50), R.id]);
+  if (R.type === "cards") {            // the Cards screen answers: its command, or nothing
+    const reply = await hs.write(te.encode(JSON.stringify({ id: R.id, ...ui.cards(R) })));
+    return relay.put(pairing.box, "ans", relay.envelope(R.id, reply));
+  }
+  const got = await ui.ask(R);         // {decision: "approve" | "deny", secrets} | null (expired)
   if (!got) return ui.notice("That request expired.");
   const { decision } = got;
   // Typed secrets travel only inside this Noise message, readable by the paired computer alone.

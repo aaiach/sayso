@@ -4,7 +4,6 @@ their arguments in errors. Reads are masked (lengths, last 4, filled or not).
 """
 from __future__ import annotations
 
-import os
 import re
 import subprocess
 

@@ -2,11 +2,11 @@
 Validated here, before any window opens. Contains no secret by construction."""
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 
 from .browser.target import Target
 from .errors import BrokerError
-from .flows.user_secret import WHAT
+from .flows.fields import WHAT
 
 SOURCES = ("vault", "google_password", "google_card", "user")
 
@@ -20,16 +20,16 @@ class FillSpec:
 
     @property
     def tgt(self) -> Target:
-        return Target() if self.secret.get("from") == "vault" else Target.from_dict(self.target)
+        """The one target of a single-secret fill (not vault cards: see parts)."""
+        if self.secret.get("from") == "vault":
+            raise BrokerError("a vault card has one target per field: use parts")
+        return Target.from_dict(self.target)
 
     @property
     def parts(self) -> dict:
         """Vault cards: {part: Target}, one target per card field."""
         from .flows.vault_card import parse_parts
         return parse_parts(self.target)
-
-    def to_dict(self) -> dict:
-        return asdict(self)
 
 
 def _require(d: dict, *keys: str) -> None:
@@ -59,9 +59,9 @@ def parse(d: dict) -> FillSpec:
         _require(s.secret, "card", "last4")
         if not str(s.secret["last4"]).isdigit() or len(str(s.secret["last4"])) != 4:
             raise BrokerError("secret.last4 must be 4 digits")
-    elif s.secret.get("what") not in WHAT:
-        raise BrokerError(f"secret.what must be one of {', '.join(WHAT)}")
-    if (s.tgt.boxes or s.tgt.chrome_prompt or s.tgt.month) and src != "user":
+    elif s.secret.get("what") not in WHAT or s.secret["what"] == "name":
+        raise BrokerError(f"secret.what must be one of {', '.join(w for w in WHAT if w != 'name')}")
+    if src in ("google_password", "google_card") and (s.tgt.boxes or s.tgt.chrome_prompt or s.tgt.month):
         raise BrokerError("target.boxes / chrome_prompt / month+year only work with secrets "
                           "the user types (from=user)")
     return s

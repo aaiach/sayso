@@ -1,12 +1,24 @@
 """The last step of every fill: put a secret into a checked field as real keystrokes.
-Same site and certificate as approved, empty field, real focus, then type. Returns masked facts."""
+Same site and certificate as approved, empty field, real focus, then type. Returns masked facts.
+`put` picks the right way for what fields.locate found."""
 from __future__ import annotations
 
 from ..browser import cdp, chrome_ui, focus
 from ..browser.identity import Identity
 from ..desktop import x11
 from ..errors import BrokerError
-from . import common
+from . import choose, common
+
+
+async def put(page, frame, field, value: str, ident: Identity, focused: bool = False) -> dict:
+    """Writes `value` into what fields.locate returned: {"filled", "length", ...}, no value."""
+    if field is None:
+        return await type_in_chrome_prompt(page, value, ident)
+    if isinstance(field, tuple):
+        return {**await choose.expiry(page, frame, *field, value, ident), "length": len(value)}
+    if isinstance(field, list):
+        return await type_boxes(page, frame, field, value, ident)
+    return await type_into(page, frame, field, value, ident, click=not focused)
 
 
 async def _focus(page, frame, locator, click: bool) -> None:

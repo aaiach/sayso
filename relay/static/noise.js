@@ -9,12 +9,12 @@ export { generateKeyPair };
 const subtle = globalThis.crypto.subtle;
 const enc = new TextEncoder();
 
-export const PATTERNS = {
+const PATTERNS = {
   KK: { pre: [["s"], ["s"]], msgs: [["e", "es", "ss"], ["e", "ee", "se"]] },
   XXpsk3: { pre: [[], []], msgs: [["e"], ["e", "ee", "s", "es"], ["s", "se", "psk"]] },
 };
 
-export const concat = (...parts) => {
+const concat = (...parts) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let i = 0;
   for (const p of parts) { out.set(p, i); i += p.length; }

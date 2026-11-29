@@ -52,3 +52,22 @@ def normalise(what: str, value: str) -> str:
     if fmt and not fmt.fullmatch(value):
         raise BrokerError(f"{what} has the wrong format (expected e.g. 6 digits)")
     return value
+
+
+class Typed:
+    """The secrets the user typed when approving one request: held in memory until the flow
+    takes each one, once, normalised. Shared by the phone and this-computer approvers."""
+
+    def __init__(self, where: str):
+        self.where, self._values = where, {}
+
+    def hold(self, values: dict[str, str]) -> None:
+        self._values = {w: v for w, v in values.items() if v}
+
+    def take(self, what: str, optional: bool = False) -> str | None:
+        value = self._values.pop(what, None)
+        if not value:
+            if optional:
+                return None
+            raise BrokerError(f"no {what} came back from {self.where}")
+        return normalise(what, value)

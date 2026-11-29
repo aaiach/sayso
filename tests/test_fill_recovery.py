@@ -1,4 +1,4 @@
-"""Unit checks, no browser: saved-card listing, the kept-for-retry value, expiry option matching.
+"""Unit checks, no browser: saved-card listing, expiry option matching.
 
   python tests/test_fill_recovery.py
 """
@@ -8,7 +8,7 @@ import tempfile
 import time
 
 from broker.browser import saved_cards
-from broker.flows import choose, held
+from broker.flows import choose
 
 
 def test_saved_cards():
@@ -30,26 +30,6 @@ def test_saved_cards():
                       "last_used": "2026-11-29"}, got[1]
     assert all("expires" not in c and "number" not in c for c in got)   # nothing secret listed
     assert saved_cards.cards("/nonexistent") == []
-
-
-def test_held():
-    held.forget_all()
-    k = held.key("shop.example", "ab12", "pay.example", "card_number")
-    assert held.take(k) is None
-    assert held.keep(k, "4242424242424242")
-    assert held.take(held.key("shop.example", "ffff", "pay.example", "card_number")) is None  # other cert
-    first = held.take(k)
-    assert first.value == "4242424242424242" and first.left == held.RETRIES
-    assert held.take(k) is None                                        # taken once
-    prior = first
-    for _ in range(held.RETRIES - 1):                                  # failed retries count down
-        assert held.keep(k, prior.value, prior)
-        prior = held.take(k)
-    assert not held.keep(k, prior.value, prior)                        # out of retries
-    held.keep(k, "1")
-    item = held.take(k)
-    assert not held.keep(k, "1", held.Held((time.time() - 1, "1", 3)))  # past the deadline
-    assert item.until <= time.time() + held.HOLD_S
 
 
 def test_expiry_matching():

@@ -24,9 +24,10 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
   certificate, up to 5 fills within 3 minutes. If the page clears the form or a field fails,
   the agent fills again without asking you; each fill reads the vault and types it as real
   keystrokes. Manage cards with `cards`, `prefer-card <id>`, `remove-card <id>`, or from the
-  phone app's **Cards** section: add a card, pick the preferred one, remove one. The phone sends
-  each change end-to-end encrypted with its paired key (Noise KK), so only your phone can change
-  the vault. It works while sayso runs on the computer (an agent session, or
+  phone app's **Cards** section: add a card, pick the preferred one, remove one. The phone only
+  nudges the computer, which then asks it the usual way; the card travels in the phone's
+  encrypted, authenticated answer (Noise KK, like a typed approval code), so only your phone can
+  change the vault. It works while sayso runs on the computer (an agent session, or
   `python -m broker.cli serve-phone`).
 - **Secrets saved in Chrome** (Google Password Manager, Google Pay): the broker checks the site
   and asks you first; the agent then picks the approved entry in Chrome's autofill itself.
@@ -50,10 +51,12 @@ cp .env.example .env        # set your browser's CDP endpoint and profile direct
 ```
 
 Start Chrome with `--remote-debugging-port=9222 --user-data-dir=<profile>`, open a login or
-checkout page, then (dry run first, add `--fill` to fill):
+checkout page, then check the target (dry run), and fill. The request is the same JSON the MCP
+tool takes:
 
 ```bash
-python -m broker.cli otp --site bank.example.com --fill
+python -m broker.cli check '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
+python -m broker.cli fill  '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
 ```
 
 You approve on your paired phone, or on this computer when no phone is paired (see Local mode).

@@ -14,7 +14,7 @@ os.environ.update(BROKER_KEYRING_SERVICE="sayso-e2e", BROKER_RELAY_URL="http://1
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 from broker.approval.request import Request  # noqa: E402
-from broker.phone import keys, pair  # noqa: E402
+from broker.phone import pair  # noqa: E402
 from broker.phone.approver import PhoneApprover  # noqa: E402
 from broker.vault import open_vault  # noqa: E402
 

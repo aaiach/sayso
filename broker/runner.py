@@ -42,12 +42,12 @@ async def run(s: sp.FillSpec, approver: Approver) -> dict:
         ident = await identity.read(page)                 # HTTPS + secure, before any UI
         if ident.host != s.site:
             raise BrokerError(f"tab is on {ident.host}, not {s.site}")
-        sec, t = s.secret, s.tgt
+        sec = s.secret
         if sec["from"] == "vault":
             return await vault_card.fill(page, approver, s.parts, sec, sp.label(s))
         if sec["from"] in ("google_password", "google_card"):
-            return await saved.approve(page, approver, t, sec)
-        return await user_secret.fill(page, approver, t, sec["what"], sp.label(s))
+            return await saved.approve(page, approver, s.tgt, sec)
+        return await user_secret.fill(page, approver, s.tgt, sec["what"], sp.label(s))
 
 
 async def execute(s: sp.FillSpec, approver: Approver) -> dict:

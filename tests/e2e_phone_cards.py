@@ -100,11 +100,11 @@ def main():
             assert [c["card"] for c in store.listing()] == ["Test MC"]
             print("ok card removed from the phone")
 
-            before = relay_client.latest_seq(keys.device()["box"], "cmdans")
-            relay_client.put(keys.device()["box"], "cmd", relay_client.envelope("forged", b"\x00" * 96))
-            time.sleep(2)
-            assert relay_client.latest_seq(keys.device()["box"], "cmdans") == before, "forged command answered"
-            print("ok a forged command is ignored")
+            cards_before = store.listing()
+            relay_client.put(keys.device()["box"], "cmd", relay_client.envelope("forged-nudge-0001"))
+            time.sleep(3)                                                 # list sent, phone answers nothing
+            assert store.listing() == cards_before, "a forged nudge changed the vault"
+            print("ok a forged nudge only gets the phone its card list; nothing changes")
             browser.close()
         print("all phone card checks passed")
     finally:

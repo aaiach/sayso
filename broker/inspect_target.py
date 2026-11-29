@@ -5,7 +5,7 @@ from __future__ import annotations
 from . import spec as sp, trust_store
 from .browser import cdp, identity, target as tg
 from .errors import BrokerError
-from .flows import saved, user_secret, vault_card
+from .flows import fields, saved, vault_card
 
 
 async def _field_facts(frame, loc) -> dict:
@@ -33,7 +33,8 @@ async def check(s: sp.FillSpec) -> dict:
         out = {"status": "ok", "tabs_on_site": tabs,
                "site": {"host": ident.host, "issuer": ident.issuer, "sha256": ident.sha256[:16],
                         "warnings": list(trust_store.warnings(ident))}}
-        src, t = s.secret["from"], s.tgt
+        src = s.secret["from"]
+        t = None if src == "vault" else s.tgt
         if src == "vault":
             from .cards import store
             c = store.choose(s.secret.get("card"), s.secret.get("last4"))
@@ -47,7 +48,7 @@ async def check(s: sp.FillSpec) -> dict:
         elif t.chrome_prompt:
             out["chrome_prompt"] = "not checked until fill (needs Chrome active, nothing focused)"
         else:
-            frame, field, _ = await user_secret.locate(page, t, s.secret["what"])
+            frame, field, _ = await fields.locate(page, t, s.secret["what"])
             if isinstance(field, tuple):
                 out["month"], out["year"] = [await _dropdown_facts(frame, d) for d in field]
             elif isinstance(field, list):

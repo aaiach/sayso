@@ -9,8 +9,8 @@ import time
 from dataclasses import dataclass
 
 BOX_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
-SLOTS = {"a", "b", "req", "ans", "cmd", "cmdans"}
-# pairing: a (phone->broker), b (broker->phone); approvals: req, ans; phone's commands: cmd, cmdans
+SLOTS = {"a", "b", "req", "ans", "cmd"}
+# pairing: a (phone->broker), b (broker->phone); exchanges: req, ans; cmd: the phone's nudge
 MAX_BYTES = 64 * 1024
 MAX_KEYS = 2000                      # stored messages, and separately, waiting readers
 TTL_S = 300

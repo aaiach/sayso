@@ -1,4 +1,5 @@
-"""Unit checks, no browser: card validation, the vault store with a preferred card, grants.
+"""Unit checks, no browser: card validation, the vault store with a preferred card, and what
+one approval allows (grants: vault cards and the typed-value retry).
 Uses a throwaway file store (never the real keyring). Test card numbers only.
 
   python tests/test_card_vault.py
@@ -10,7 +11,8 @@ import time
 TMP = tempfile.mkdtemp(prefix="sayso-vault-")
 os.environ.update(BROKER_SECRET_BACKEND="file", BROKER_STATE_DIR=TMP)
 
-from broker.cards import check, grants, store  # noqa: E402
+from broker.approval import grants  # noqa: E402
+from broker.cards import check, store  # noqa: E402
 from broker.errors import BrokerError  # noqa: E402
 
 VISA, MC, AMEX = "4242424242424242", "5555555555554444", "378282246310005"
@@ -66,18 +68,25 @@ def test_store_and_preferred():
 
 def test_grants():
     grants.forget_all()
-    assert grants.use("c1", "shop.example", "ab") is None
-    grants.create("c1", "shop.example", "ab")
-    assert grants.use("c1", "shop.example", "ff") is None        # other certificate
-    assert grants.use("c1", "other.example", "ab") is None       # other site
-    assert grants.use("c2", "shop.example", "ab") is None        # other card
-    left = [grants.use("c1", "shop.example", "ab").fills_left for _ in range(grants.MAX_FILLS)]
-    assert left == list(range(grants.MAX_FILLS - 1, -1, -1)), left
-    assert grants.use("c1", "shop.example", "ab") is None        # used up
-    g = grants.create("c1", "shop.example", "ab")
-    g.until = time.time() - 1
-    assert grants.use("c1", "shop.example", "ab") is None        # expired
+    k = grants.key("shop.example", "ab", "vault", "c1")
+    assert grants.use(k) is None
+    grants.create(k, grants.VAULT)
+    for other in (grants.key("shop.example", "ff", "vault", "c1"),       # other certificate
+                  grants.key("other.example", "ab", "vault", "c1"),      # other site
+                  grants.key("shop.example", "ab", "vault", "c2")):      # other card
+        assert grants.use(other) is None
+    fills = grants.VAULT[1]
+    assert [grants.use(k).fills_left for _ in range(fills)] == list(range(fills - 1, -1, -1))
+    assert grants.use(k) is None                                         # used up
+    grants.create(k, grants.VAULT).until = time.time() - 1
+    assert grants.use(k) is None                                         # expired
     assert "5 fills" in grants.describe() and "3 min" in grants.describe()
+    t = grants.key("shop.example", "ab", "typed", "pay.example", "cvc")  # typed-value retry
+    grants.create(t, grants.TYPED_RETRY, "123")
+    g = grants.use(t)
+    assert g.value == "123" and g.fills_left == grants.TYPED_RETRY[1] - 1
+    grants.end(t)
+    assert grants.use(t) is None                                         # value dropped
 
 
 if __name__ == "__main__":

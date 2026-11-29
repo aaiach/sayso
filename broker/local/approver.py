@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import time
 
-from ..approval.request import Request, normalise
+from ..approval.request import Request, Typed
 from ..errors import BrokerError
 from . import dialog, notify
 
@@ -31,7 +31,7 @@ class LocalApprover:
     def __init__(self, deadline: float):
         notify.require()
         self.deadline = deadline
-        self._typed: dict[str, str] = {}
+        self.typed = Typed("this computer")
 
     def approve(self, req: Request) -> bool:
         if time.time() > self.deadline:
@@ -41,7 +41,7 @@ class LocalApprover:
                                [w for w, _ in req.asks], self.deadline)
             if typed is None:
                 return False
-            self._typed = {w: v for w, v in typed.items() if v}
+            self.typed.hold(typed)
             return True
         answer = notify.ask(f"sayso: approve {req.kind}?", describe(req).replace("\n", " · "),
                             self.deadline)        # notification banners flatten line breaks
@@ -51,9 +51,4 @@ class LocalApprover:
 
     def secret(self, req: Request, what: str, optional: bool = False) -> str | None:
         """The value the user typed in the dialog for `what`, handed out once."""
-        value = self._typed.pop(what, None)
-        if not value:
-            if optional:
-                return None
-            raise BrokerError(f"no {what} was typed")
-        return normalise(what, value)
+        return self.typed.take(what, optional)

@@ -48,10 +48,6 @@ class Target:
             raise BrokerError("give one of selector, focused, boxes, chrome_prompt or month+year")
         return t
 
-    @property
-    def given(self) -> bool:
-        return bool(self.selector or self.focused or self.boxes or self.chrome_prompt or self.month)
-
 
 def _frames(page, t: Target):
     if not t.frame:

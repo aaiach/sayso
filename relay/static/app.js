@@ -1,12 +1,12 @@
 // sayso phone app: screens and wiring. Pairing in pair.js, approvals in approve.js.
 import { listen, pollNow } from "./approve.js";
 import { build } from "./ask.js";
-import { setup as setupCards } from "./cards.js";
+import { onCards, setup as setupCards } from "./cards.js";
 import { pair, parse, subscribe } from "./pair.js";
 import * as store from "./store.js";
 import { native, nativeProblem } from "./x25519.js";
 
-const VERSION = "6";                          // shown on screen, to tell which app build is running
+const VERSION = "7";                          // shown on screen, to tell which app build is running
 const $ = (id) => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
 const status = (t) => { $("status").textContent = t; };
@@ -18,6 +18,7 @@ const standalone = matchMedia("(display-mode: standalone)").matches || navigator
 
 const ui = {
   notice: (t) => { $("notice").textContent = t; },
+  cards: onCards,
   checked: () => { $("p-seen").textContent = `Relay checked at ${new Date().toLocaleTimeString()}`; },
   ask: (R) => new Promise((resolve) => {
     $("r-site").textContent = R.site;
