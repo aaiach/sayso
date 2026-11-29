@@ -1,5 +1,6 @@
 """Noise handshakes for the phone channel, using the reference `noiseprotocol` library:
-XXpsk3 for pairing (psk from the QR code), KK for each approval (both static keys pinned).
+XXpsk3 for pairing (psk from the QR code), KK for each approval (both static keys pinned), and
+KK the other way round for the phone's card commands (phone initiates, broker answers).
 Interop with the phone's WebCrypto implementation: tests/test_noise_interop.py."""
 from __future__ import annotations
 
@@ -25,6 +26,14 @@ def pairing_responder(broker_priv: bytes, psk: bytes) -> NoiseConnection:
 
 def approval_initiator(broker_priv: bytes, phone_pub: bytes) -> NoiseConnection:
     c = _conn(APPROVAL, True, broker_priv)
+    c.set_keypair_from_public_bytes(Keypair.REMOTE_STATIC, phone_pub)
+    c.start_handshake()
+    return c
+
+
+def manage_responder(broker_priv: bytes, phone_pub: bytes) -> NoiseConnection:
+    """The broker's side of a command the phone starts (cards: list, add, prefer, remove)."""
+    c = _conn(APPROVAL, False, broker_priv)
     c.set_keypair_from_public_bytes(Keypair.REMOTE_STATIC, phone_pub)
     c.start_handshake()
     return c

@@ -121,4 +121,6 @@ def _vault_cards(store) -> list | str:
 
 
 def main() -> None:
+    from ..phone import listener
+    listener.start_background()          # the phone's card commands (add, prefer, remove)
     mcp.run("stdio")

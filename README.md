@@ -23,7 +23,11 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
   sees only names and last 4. One approval creates a **grant**: that card, that site and its
   certificate, up to 5 fills within 3 minutes. If the page clears the form or a field fails,
   the agent fills again without asking you; each fill reads the vault and types it as real
-  keystrokes. Manage cards with `cards`, `prefer-card <id>`, `remove-card <id>`.
+  keystrokes. Manage cards with `cards`, `prefer-card <id>`, `remove-card <id>`, or from the
+  phone app's **Cards** section: add a card, pick the preferred one, remove one. The phone sends
+  each change end-to-end encrypted with its paired key (Noise KK), so only your phone can change
+  the vault. It works while sayso runs on the computer (an agent session, or
+  `python -m broker.cli serve-phone`).
 - **Secrets saved in Chrome** (Google Password Manager, Google Pay): the broker checks the site
   and asks you first; the agent then picks the approved entry in Chrome's autofill itself.
   (Chrome-saved secrets sit in the profile the agent drives, so they can't be locked away from it.)

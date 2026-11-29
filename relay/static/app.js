@@ -1,11 +1,12 @@
 // sayso phone app: screens and wiring. Pairing in pair.js, approvals in approve.js.
 import { listen, pollNow } from "./approve.js";
 import { build } from "./ask.js";
+import { setup as setupCards } from "./cards.js";
 import { pair, parse, subscribe } from "./pair.js";
 import * as store from "./store.js";
 import { native, nativeProblem } from "./x25519.js";
 
-const VERSION = "5";                          // shown on screen, to tell which app build is running
+const VERSION = "6";                          // shown on screen, to tell which app build is running
 const $ = (id) => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
 const status = (t) => { $("status").textContent = t; };
@@ -62,6 +63,7 @@ function paired(p) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) pollNow(); });
   addEventListener("pageshow", pollNow);
   navigator.serviceWorker?.addEventListener("message", (e) => { if (e.data === "poll") pollNow(); });
+  setupCards(p);
   listen(p, ui);
 }
 

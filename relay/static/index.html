@@ -39,6 +39,29 @@
       </div>
     </section>
 
+    <section id="cards" class="card hidden">
+      <p class="label">Cards on your computer</p>
+      <p class="small">The preferred card is used for payments unless you choose another.</p>
+      <ul id="c-list"></ul>
+      <p class="small hidden" id="c-empty">No card yet.</p>
+      <div id="c-form" class="hidden">
+        <label class="ask"><span class="label">Card name (how you call it)</span>
+          <input id="c-name" autocomplete="off" placeholder="e.g. Personal Visa"></label>
+        <div id="c-ask"></div>
+        <label class="ask"><span class="label">Name on card (optional)</span>
+          <input id="c-holder" autocomplete="cc-name"></label>
+        <div class="row">
+          <button id="c-cancel" type="button">Cancel</button>
+          <button id="c-save" type="button" class="primary">Save to computer</button>
+        </div>
+      </div>
+      <div class="row">
+        <button id="c-refresh" type="button">Refresh</button>
+        <button id="c-add" type="button" class="primary">Add a card</button>
+      </div>
+      <p class="small" id="c-msg" aria-live="polite"></p>
+    </section>
+
     <section id="paired" class="hidden">
       <p class="small">Paired with <strong id="p-broker"></strong> · key <span class="mono" id="p-fp"></span></p>
       <p class="small">Notifications: <span id="p-push"></span></p>
