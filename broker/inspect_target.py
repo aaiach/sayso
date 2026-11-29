@@ -15,6 +15,12 @@ async def _field_facts(frame, loc) -> dict:
             "name": f["name"], "id": f["id"], "autocomplete": f["autocomplete"], "empty": not m["filled"]}
 
 
+async def _dropdown_facts(frame, loc) -> dict:
+    f = await tg.facts(loc)
+    return {"frame": cdp.host(frame.url), "tag": f["tag"].lower(), "name": f["name"], "id": f["id"],
+            "kind": "native select" if f["tag"] == "SELECT" else "custom (clicked open)"}
+
+
 async def check(s: sp.FillSpec) -> dict:
     from playwright.async_api import async_playwright
     async with async_playwright() as p:
@@ -35,7 +41,9 @@ async def check(s: sp.FillSpec) -> dict:
             out["chrome_prompt"] = "not checked until fill (needs Chrome active, nothing focused)"
         else:
             frame, field, _ = await user_secret.locate(page, t, s.secret["what"])
-            if isinstance(field, list):
+            if isinstance(field, tuple):
+                out["month"], out["year"] = [await _dropdown_facts(frame, d) for d in field]
+            elif isinstance(field, list):
                 out["boxes"] = [await _field_facts(frame, b) for b in field]
             else:
                 out["field"] = await _field_facts(frame, field)

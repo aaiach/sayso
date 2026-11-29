@@ -13,10 +13,15 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
   broker to fill it. The broker checks the site (HTTPS, certificate fingerprint, frame rules),
   gets your approval, and types the secret as real keystrokes. The agent only gets a status.
 - **Secrets you type** at approval time (SMS codes, passwords, card details, CVC) are typed by
-  the broker into the field the agent pointed at, as real keystrokes. The agent never sees them.
+  the broker into the field the agent pointed at, as real keystrokes, or chosen in the card's
+  expiry dropdowns. The agent never sees them. If a value doesn't get in (a pop-up, a field that
+  rejects keystrokes), the broker keeps it for 60 seconds so the agent can fix its target and
+  retry, at most 3 times, without asking you to approve and type it again.
 - **Secrets saved in Chrome** (Google Password Manager, Google Pay): the broker checks the site
   and asks you first; the agent then picks the approved entry in Chrome's autofill itself.
   (Chrome-saved secrets sit in the profile the agent drives, so they can't be locked away from it.)
+  `sayso_status` lists your saved cards (name and last 4 only) so the agent pays with one of
+  them instead of asking you to type a card.
 - **No screen reading in the broker:** its checks use the page's own data (site certificate,
   frames, field types, focus), so they work on any screen size, theme or language.
 - **Nothing is ever submitted** by the broker. Pressing Log in or Pay stays a separate step.
@@ -50,7 +55,8 @@ claude mcp add --scope user sayso -e PYTHONPATH=$PWD -- python -m broker.mcp_ser
 
 The agent gets three tools: `sayso_check` (dry run: is the target right?), `sayso_fill` (one
 secret into one field, after your approval) and `sayso_status`. It passes where the field is
-(a selector, the frame, "the focused field", or split code boxes) and which secret (a Chrome-saved
+(a selector, the frame, "the focused field", split code boxes, or the expiry's month and year
+dropdowns) and which secret (a Chrome-saved
 password or card, or one you type when approving), never a value, never code. The approval
 appears on your phone, or on this computer when no phone is paired.
 

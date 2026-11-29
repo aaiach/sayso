@@ -51,8 +51,9 @@ def parse(d: dict) -> FillSpec:
             raise BrokerError("secret.last4 must be 4 digits")
     elif s.secret.get("what") not in WHAT:
         raise BrokerError(f"secret.what must be one of {', '.join(WHAT)}")
-    if (s.tgt.boxes or s.tgt.chrome_prompt) and src != "user":
-        raise BrokerError("target.boxes / chrome_prompt only work with secrets you type (from=user)")
+    if (s.tgt.boxes or s.tgt.chrome_prompt or s.tgt.month) and src != "user":
+        raise BrokerError("target.boxes / chrome_prompt / month+year only work with secrets "
+                          "the user types (from=user)")
     return s
 
 

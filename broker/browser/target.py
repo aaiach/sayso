@@ -2,8 +2,9 @@
 
 The agent passes locations only, never code: a selector (CSS or Playwright syntax), the frame
 host when the field is in an iframe, `focused` (the field the agent just clicked), `boxes`
-(a selector matching the single-character boxes of a split code), or `chrome_prompt`
-(Chrome's own CVC prompt, which the agent has just seen open). Ambiguity is an error the
+(a selector matching the single-character boxes of a split code), `chrome_prompt`
+(Chrome's own CVC prompt, which the agent has just seen open), or `month` + `year` (the two
+dropdowns of a card expiry, native <select> or custom). Ambiguity is an error the
 agent can fix; frame and field-type rules come from policy and the secret kind.
 """
 from __future__ import annotations
@@ -30,22 +31,26 @@ class Target:
     focused: bool = False
     boxes: str | None = None
     chrome_prompt: bool = False
+    month: str | None = None          # expiry dropdowns: selectors of the month and year lists
+    year: str | None = None
 
     @classmethod
     def from_dict(cls, d: dict | None) -> "Target":
         d = d or {}
-        unknown = set(d) - {"selector", "frame", "focused", "boxes", "chrome_prompt"}
+        unknown = set(d) - {"selector", "frame", "focused", "boxes", "chrome_prompt", "month", "year"}
         if unknown:
             raise BrokerError(f"unknown target keys: {', '.join(sorted(unknown))}")
         t = cls(d.get("selector"), d.get("frame"), bool(d.get("focused")), d.get("boxes"),
-                bool(d.get("chrome_prompt")))
-        if sum([bool(t.selector), t.focused, bool(t.boxes), t.chrome_prompt]) > 1:
-            raise BrokerError("give one of selector, focused, boxes or chrome_prompt")
+                bool(d.get("chrome_prompt")), d.get("month"), d.get("year"))
+        if bool(t.month) != bool(t.year):
+            raise BrokerError("give both month and year (the two expiry dropdowns)")
+        if sum([bool(t.selector), t.focused, bool(t.boxes), t.chrome_prompt, bool(t.month)]) > 1:
+            raise BrokerError("give one of selector, focused, boxes, chrome_prompt or month+year")
         return t
 
     @property
     def given(self) -> bool:
-        return bool(self.selector or self.focused or self.boxes or self.chrome_prompt)
+        return bool(self.selector or self.focused or self.boxes or self.chrome_prompt or self.month)
 
 
 def _frames(page, t: Target):
@@ -107,3 +112,16 @@ async def resolve_boxes(page, t: Target, kind: str = "otp"):
     for b in boxes:
         await _check_field(page, frame, b, kind, FIELD_TYPES[kind])
     return frame, boxes
+
+
+async def resolve_dropdown(page, t: Target, selector: str, kind: str = "card"):
+    """(frame, locator) of one expiry list: a native <select>, or the element that opens a
+    custom dropdown. Frame rules as for any card field."""
+    hits = [(f, l) for f in _frames(page, t) for l in await _visible(f, selector)]
+    if len(hits) != 1:
+        raise BrokerError(f"{selector!r} matched {len(hits)} visible elements; need exactly 1")
+    frame, loc = hits[0]
+    policy.check(cdp.host(page.url), frame.url, kind)
+    if (await facts(loc))["disabled"]:
+        raise BrokerError("dropdown is disabled")
+    return frame, loc

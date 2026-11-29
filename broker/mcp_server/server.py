@@ -21,21 +21,27 @@ TARGET_DOC = """target says where the secret goes (locations only, never code), 
   {"focused": true}                            the field the agent just clicked (custom widgets)
   {"boxes": "input.otp-digit"}                 split code boxes, one character each (from=user codes)
   {"chrome_prompt": true}                      Chrome's own "Enter the CVC" prompt you see open (from=user, cvc)
+  {"month": "#exp-month", "year": "#exp-year"} expiry as two dropdowns, native <select> or custom
+                                               (from=user, expiry); the broker opens and picks them
   {} or omitted                                standard field for that secret (autocomplete hints)"""
 
 SECRET_DOC = """secret says which secret, one of:
-  {"from": "user", "what": "one-time code" | "password" | "cvc" | "card_number" | "expiry"}
-      the user types it when approving; the broker types it into the target
-  {"from": "google_password", "username": "user@example.com"}
   {"from": "google_card", "card": "My Visa", "last4": "4242"}
-      saved in Chrome: APPROVAL ONLY. On "approved", open Chrome's autofill on that field
+      PREFER THIS for card payments when sayso_status lists saved_cards: take card and last4
+      from there (most used first; ask the user which one only if it's unclear). APPROVAL ONLY. On "approved", open Chrome's autofill on that field
       yourself and pick exactly that entry. If Chrome then asks for the CVC, call again with
-      {"from": "user", "what": "cvc"} and target {"chrome_prompt": true}."""
+      {"from": "user", "what": "cvc"} and target {"chrome_prompt": true}.
+  {"from": "google_password", "username": "user@example.com"}
+  {"from": "user", "what": "one-time code" | "password" | "cvc" | "card_number" | "expiry"}
+      the user types it when approving; the broker types it into the target. If it doesn't
+      get in (status partial, or an error), the approved value is kept for 60 s: fix the
+      target and call again for the same secret; the user isn't asked again."""
 
 mcp = MCPServer("sayso", instructions=(
     "Fill passwords, one-time codes and cards without seeing them. You drive the page; call "
     "sayso_check to verify a target (no approval needed), then sayso_fill once per secret. "
-    "The user approves each fill. Nothing is submitted: press Log in / Continue yourself, "
+    "For a card payment, call sayso_status first and use a saved card (google_card) when one "
+    "is listed, rather than having the user type the card. The user approves each fill. Nothing is submitted: press Log in / Continue yourself, "
     "and never press Pay without the user's explicit yes in chat."))
 _one_at_a_time = asyncio.Lock()
 
@@ -81,9 +87,11 @@ async def sayso_fill(site: str, secret: dict, target: dict | None = None, label:
         return {**out, "approved_on": where, **extra}
 
 
-@mcp.tool(description="Where approvals go: the user's paired phone or this computer. "
-          "Set by the user's configuration; tell the user where to look.")
+@mcp.tool(description="Where approvals go (the user's paired phone or this computer; tell the "
+          "user where to look), and the cards saved in Chrome (name, last 4; most used "
+          "first) to name in {\"from\": \"google_card\"}. Call it before any card payment.")
 async def sayso_status() -> dict:
+    from ..browser import saved_cards
     from ..phone import keys
     dev = keys.device()
     try:
@@ -91,7 +99,8 @@ async def sayso_status() -> dict:
     except BrokerError as e:
         where = f"none: {e}"
     return {"approvals_on": where, "phone": f"paired ({dev['name']})" if dev else "not paired",
-            "relay": "set" if config.RELAY_URL else "not set", "secrets_in": config.SECRET_BACKEND}
+            "relay": "set" if config.RELAY_URL else "not set", "secrets_in": config.SECRET_BACKEND,
+            "saved_cards": saved_cards.cards()}
 
 
 def main() -> None:
