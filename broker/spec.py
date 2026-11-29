@@ -8,7 +8,7 @@ from .browser.target import Target
 from .errors import BrokerError
 from .flows.user_secret import WHAT
 
-SOURCES = ("google_password", "google_card", "user")
+SOURCES = ("vault", "google_password", "google_card", "user")
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,13 @@ class FillSpec:
 
     @property
     def tgt(self) -> Target:
-        return Target.from_dict(self.target)
+        return Target() if self.secret.get("from") == "vault" else Target.from_dict(self.target)
+
+    @property
+    def parts(self) -> dict:
+        """Vault cards: {part: Target}, one target per card field."""
+        from .flows.vault_card import parse_parts
+        return parse_parts(self.target)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -43,7 +49,11 @@ def parse(d: dict) -> FillSpec:
     src = s.secret.get("from")
     if src not in SOURCES:
         raise BrokerError(f"secret.from must be one of {', '.join(SOURCES)}")
-    if src == "google_password":
+    if src == "vault":
+        s.parts                                     # validates the per-field targets
+        if s.secret.get("last4") and not str(s.secret["last4"]).isdigit():
+            raise BrokerError("secret.last4 must be 4 digits")
+    elif src == "google_password":
         _require(s.secret, "username")
     elif src == "google_card":
         _require(s.secret, "card", "last4")
@@ -59,6 +69,6 @@ def parse(d: dict) -> FillSpec:
 
 def label(s: FillSpec) -> str:
     """What the user sees on the approval card."""
-    if s.label:
+    if s.label or s.secret.get("from") == "vault":
         return s.label
     return s.secret.get("what", "")

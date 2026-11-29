@@ -10,7 +10,7 @@ from . import spec as sp
 from .approval import Approver
 from .browser import cdp, identity
 from .errors import BrokerError, masked
-from .flows import saved, user_secret
+from .flows import saved, user_secret, vault_card
 
 
 class Expiring:
@@ -43,6 +43,8 @@ async def run(s: sp.FillSpec, approver: Approver) -> dict:
         if ident.host != s.site:
             raise BrokerError(f"tab is on {ident.host}, not {s.site}")
         sec, t = s.secret, s.tgt
+        if sec["from"] == "vault":
+            return await vault_card.fill(page, approver, s.parts, sec, sp.label(s))
         if sec["from"] in ("google_password", "google_card"):
             return await saved.approve(page, approver, t, sec)
         return await user_secret.fill(page, approver, t, sec["what"], sp.label(s))

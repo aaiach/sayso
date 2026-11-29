@@ -7,7 +7,8 @@
 
 Each fill asks for approval on the paired phone or on this computer (see channel.py), like the
 MCP tool. One-time setup, run directly in a terminal: setup (secret store check + phone
-pairing), pair, unpair.
+pairing), pair, unpair. Card vault: add-card, cards, prefer-card <id>, remove-card <id>
+(cards/cli.py).
 
 Prints one JSON line of masked results. Errors print their type only when unexpected.
 """
@@ -21,6 +22,7 @@ import sys
 from . import trust_store
 from . import setup_wizard
 from .browser import cdp, identity
+from .cards import cli as cards_cli
 from .errors import BrokerError, masked
 from .flows import direct, otp
 
@@ -39,6 +41,7 @@ def _args():
     sub.add_parser("setup")
     sub.add_parser("pair")
     sub.add_parser("unpair")
+    cards_cli.add_parsers(sub)
     return ap.parse_args()
 
 
@@ -59,6 +62,8 @@ SETUP = {"setup": setup_wizard.run, "pair": _pair, "unpair": _unpair}
 async def _run(a) -> dict:
     if a.cmd in SETUP:
         return SETUP[a.cmd]()
+    if a.cmd in cards_cli.COMMANDS:
+        return cards_cli.COMMANDS[a.cmd](a)
     from playwright.async_api import async_playwright
     async with async_playwright() as p:
         page = await cdp.find_page(await p.chromium.connect_over_cdp(cdp.CDP_URL), a.site)

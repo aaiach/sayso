@@ -5,7 +5,7 @@ from __future__ import annotations
 from . import spec as sp, trust_store
 from .browser import cdp, identity, target as tg
 from .errors import BrokerError
-from .flows import saved, user_secret
+from .flows import saved, user_secret, vault_card
 
 
 async def _field_facts(frame, loc) -> dict:
@@ -34,7 +34,14 @@ async def check(s: sp.FillSpec) -> dict:
                "site": {"host": ident.host, "issuer": ident.issuer, "sha256": ident.sha256[:16],
                         "warnings": list(trust_store.warnings(ident))}}
         src, t = s.secret["from"], s.tgt
-        if src in ("google_password", "google_card"):
+        if src == "vault":
+            from .cards import store
+            c = store.choose(s.secret.get("card"), s.secret.get("last4"))
+            out["card"] = f"{c['card']} ••{c['last4']}"
+            for part, (frame, field) in (await vault_card.locate(page, s.parts)).items():
+                out[part] = (dict(zip(("month", "year"), [await _dropdown_facts(frame, d) for d in field]))
+                             if isinstance(field, tuple) else await _field_facts(frame, field))
+        elif src in ("google_password", "google_card"):
             frame, field, _ = await saved.locate(page, t, src)
             out["field"] = await _field_facts(frame, field)
         elif t.chrome_prompt:

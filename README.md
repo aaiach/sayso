@@ -17,6 +17,13 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
   expiry dropdowns. The agent never sees them. If a value doesn't get in (a pop-up, a field that
   rejects keystrokes), the broker keeps it for 60 seconds so the agent can fix its target and
   retry, at most 3 times, without asking you to approve and type it again.
+- **Card vault, one approval per payment.** You store cards once in your computer's secret store
+  (`python -m broker.cli add-card`: number, expiry, CVC and name, typed hidden) and pick a
+  **preferred card**, used for every payment unless you or the agent name another. The agent
+  sees only names and last 4. One approval creates a **grant**: that card, that site and its
+  certificate, up to 5 fills within 3 minutes. If the page clears the form or a field fails,
+  the agent fills again without asking you; each fill reads the vault and types it as real
+  keystrokes. Manage cards with `cards`, `prefer-card <id>`, `remove-card <id>`.
 - **Secrets saved in Chrome** (Google Password Manager, Google Pay): the broker checks the site
   and asks you first; the agent then picks the approved entry in Chrome's autofill itself.
   (Chrome-saved secrets sit in the profile the agent drives, so they can't be locked away from it.)
@@ -90,6 +97,9 @@ Check it by hand: `PYTHONPATH=. python tests/manual_local_mode.py`.
 
 ## Security notes
 
+- **The card vault is as safe as your user session.** It lives in the OS secret store, which
+  any program running as you can read, including an agent that has a shell on this computer.
+  If agents with a shell run on the machine, don't store cards, or accept that risk.
 - The broker's own secrets (the phone-pairing and push keys) live in
   the OS keyring (GNOME Keyring / Secret Service on Linux, Keychain on macOS), encrypted at rest.
   Machines without one can opt into a 0600 file with `BROKER_SECRET_BACKEND=file`.

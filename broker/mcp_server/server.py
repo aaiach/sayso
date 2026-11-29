@@ -26,8 +26,15 @@ TARGET_DOC = """target says where the secret goes (locations only, never code), 
   {} or omitted                                standard field for that secret (autocomplete hints)"""
 
 SECRET_DOC = """secret says which secret, one of:
+  {"from": "vault"}  or  {"from": "vault", "card": "Personal Visa", "last4": "1234"}
+      USE THIS FOR CARD PAYMENTS when sayso_status lists vault_cards. Without card/last4 the
+      user's PREFERRED card is used; name another only if the user asked for it. One call
+      fills the whole card: target is one target per field, any of
+      {"number": {...}, "expiry": {...} or {"month": ..., "year": ...}, "cvc": {...}, "name": {...}}.
+      One approval allows several fills on this site for a few minutes ("grant" in the
+      result): if a field fails or the page clears the form, call again, no new approval.
   {"from": "google_card", "card": "My Visa", "last4": "4242"}
-      PREFER THIS for card payments when sayso_status lists saved_cards: take card and last4
+      Otherwise, when sayso_status lists saved_cards: take card and last4
       from there (most used first; ask the user which one only if it's unclear). APPROVAL ONLY. On "approved", open Chrome's autofill on that field
       yourself and pick exactly that entry. If Chrome then asks for the CVC, call again with
       {"from": "user", "what": "cvc"} and target {"chrome_prompt": true}.
@@ -40,8 +47,9 @@ SECRET_DOC = """secret says which secret, one of:
 mcp = MCPServer("sayso", instructions=(
     "Fill passwords, one-time codes and cards without seeing them. You drive the page; call "
     "sayso_check to verify a target (no approval needed), then sayso_fill once per secret. "
-    "For a card payment, call sayso_status first and use a saved card (google_card) when one "
-    "is listed, rather than having the user type the card. The user approves each fill. Nothing is submitted: press Log in / Continue yourself, "
+    "For a card payment, call sayso_status first: pay with the vault (from=vault, the user's "
+    "preferred card by default) when vault_cards lists one, else a Chrome-saved card "
+    "(google_card); have the user type a card only as a last resort. The user approves each fill. Nothing is submitted: press Log in / Continue yourself, "
     "and never press Pay without the user's explicit yes in chat."))
 _one_at_a_time = asyncio.Lock()
 
@@ -88,10 +96,12 @@ async def sayso_fill(site: str, secret: dict, target: dict | None = None, label:
 
 
 @mcp.tool(description="Where approvals go (the user's paired phone or this computer; tell the "
-          "user where to look), and the cards saved in Chrome (name, last 4; most used "
-          "first) to name in {\"from\": \"google_card\"}. Call it before any card payment.")
+          "user where to look); the vault cards (name, last 4, which one is preferred) for "
+          "{\"from\": \"vault\"}; and the cards saved in Chrome (name, last 4; most used "
+          "first) for {\"from\": \"google_card\"}. Call it before any card payment.")
 async def sayso_status() -> dict:
     from ..browser import saved_cards
+    from ..cards import store
     from ..phone import keys
     dev = keys.device()
     try:
@@ -100,7 +110,14 @@ async def sayso_status() -> dict:
         where = f"none: {e}"
     return {"approvals_on": where, "phone": f"paired ({dev['name']})" if dev else "not paired",
             "relay": "set" if config.RELAY_URL else "not set", "secrets_in": config.SECRET_BACKEND,
-            "saved_cards": saved_cards.cards()}
+            "vault_cards": _vault_cards(store), "saved_cards": saved_cards.cards()}
+
+
+def _vault_cards(store) -> list | str:
+    try:
+        return [{k: c[k] for k in ("card", "network", "last4", "preferred")} for c in store.listing()]
+    except BrokerError as e:
+        return f"unavailable: {e}"
 
 
 def main() -> None:
