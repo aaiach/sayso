@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 
 TMP = tempfile.mkdtemp(prefix="sayso-leak-")
 PORT = 9557
@@ -124,7 +125,13 @@ if __name__ == "__main__":
                                "--no-first-run", "--no-default-browser-check", "--window-size=1100,800",
                                *(["--no-sandbox"] if os.environ.get("CI") else []), "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        time.sleep(3)
+        for _ in range(60):                              # until Chrome's DevTools answers
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/version", timeout=1)
+                break
+            except OSError:
+                assert chrome.poll() is None, f"Chrome exited with {chrome.returncode}"
+                time.sleep(0.5)
         main()
         print("leak canary check passed")
     finally:
