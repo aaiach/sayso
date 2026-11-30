@@ -44,29 +44,18 @@ Phone approval protocol: [`PROTOCOL.html`](PROTOCOL.html).
 
 ## Set it up (Linux, X11, Chrome)
 
+Follow [`INSTALL.md`](INSTALL.md): step by step, written so your AI agent can do it with you.
+The agent does the checks and configuration; you run `sayso setup` in your own terminal to
+pair your phone (its QR code is a one-time secret), and add cards yourself.
+
+In short:
+
 ```bash
 sudo apt install xdotool zenity
-uv tool install .           # from a clone of this repo (or: pipx install .); gives the `sayso` command
-sayso setup                 # connects your phone, installs the background service, pairs
+uv tool install .           # from a clone of this repo; gives the `sayso` command
+sayso setup                 # you: phone connection, background service, pairing
 claude mcp add --scope user sayso -- sayso mcp
 ```
-
-`sayso setup` walks you through it and is safe to run again:
-
-1. **Phone connection.** With [Tailscale](https://tailscale.com/download) on this computer and
-   your phone (free, same account), your computer serves the phone app itself, reachable only
-   from your own devices: nothing runs on a public server. The first time, Tailscale may print
-   a one-click link to turn on Serve for your tailnet. No Tailscale? Host the relay yourself
-   (`relay/README.md`) and give setup its address, or skip and approve on this computer.
-2. **Background service.** A systemd user service (`sayso.service`) that hosts the phone app
-   and answers the phone's Cards screen whenever the computer is on.
-3. **Pairing.** A QR code: scan it with the phone (Tailscale on), add sayso to the Home Screen,
-   pair, and confirm the key fingerprint on both screens.
-
-Settings go to `~/.local/share/credential-broker/settings.env`. Tell sayso which browser the
-agent drives there too, or in the environment: `BROKER_CDP` (its DevTools endpoint, e.g. Chrome
-started with `--remote-debugging-port=9222`) and `BROKER_PROFILE` (its `--user-data-dir`);
-`.env.example` lists every setting.
 
 ## Use it
 
