@@ -25,6 +25,8 @@ PAYMENT_PROVIDERS: tuple[str, ...] = (
     "worldpay.com", "access.worldpay.com",  # Worldpay
     "mollie.com",                         # Mollie Components
     "pay-iberia-pci.indra-netplus.com",   # Indra card frames (used by some airlines)
+    "realexpayments.com",                 # Global Payments / Comercia hosted payment page
+    "redsys.es",                          # Redsys (most Spanish banks' card terminals)
 )
 
 KINDS = ("password", "otp", "card", "cvc")
