@@ -1,5 +1,6 @@
 """End to end on the desktop: a fill that doesn't get in is retried without a second approval,
-and card expiry dropdowns (native and custom) are chosen. Real keystrokes and clicks into a
+card expiry dropdowns (native and custom) are chosen, and digits get into a strict field that
+rejects Shift (top-row digits need Shift on AZERTY). Real keystrokes and clicks into a
 throwaway, signed-out Chrome window on https://example.com (test DOM written into the page,
 so the certificate checks are real). Test values only. Needs an unlocked X11 desktop.
 
@@ -27,6 +28,7 @@ MONTHS, YEARS = [f"{m:02d}" for m in range(1, 13)], [str(y) for y in range(2026,
 PAGE = f"""<title>test</title><style>ul{{display:none;border:1px solid}} .open ul{{display:block}}
   .dd{{width:160px;border:1px solid;padding:4px;margin:6px}} li{{padding:2px}}</style>
 <p><input id=num type=tel autocomplete=cc-number size=24></p>
+<p><input id=strict type=tel size=24></p>
 <p><select id=m><option>Mes</option>{OPTS(MONTHS)}</select>
    <select id=y><option>Año</option>{OPTS(YEARS)}</select></p>
 <div id=cm class=dd><span>Month</span><ul>{ITEMS(MONTHS)}</ul></div>
@@ -34,6 +36,8 @@ PAGE = f"""<title>test</title><style>ul{{display:none;border:1px solid}} .open u
 <script>
   window.block = true;   // like a field that rejects the first keystrokes
   num.addEventListener('keydown', e => {{ if (window.block && e.key.length === 1) e.preventDefault(); }});
+  strict.addEventListener('keydown', e => {{   // like strict card fields: digits only, no Shift
+    if (e.key.length === 1 && (e.shiftKey || !/[0-9]/.test(e.key))) e.preventDefault(); }});
   for (const dd of [cm, cy]) dd.addEventListener('click', e => {{
     if (e.target.tagName === 'LI') {{ dd.querySelector('span').textContent = e.target.textContent; dd.classList.remove('open'); }}
     else dd.classList.toggle('open'); }});
@@ -82,6 +86,10 @@ async def main():
         r = await fill(ap, "card_number", {"selector": "#num"})
         assert r["status"] == "filled" and r.get("reused_approval") and ap.asked == 2, (r, ap.asked)
         print("ok retry after an error, kept value reused")
+
+        r = await fill(ap, "card_number", {"selector": "#strict"})   # any keyboard layout
+        assert r["status"] == "filled" and await page.input_value("#strict") == VALUES["card_number"], r
+        print("ok strict digits-only field")
 
         r = await fill(ap, "expiry", {"month": "#m", "year": "#y"})
         assert r["status"] == "filled" and r["month"] and r["year"], r

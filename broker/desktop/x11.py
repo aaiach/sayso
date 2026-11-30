@@ -90,11 +90,34 @@ def key(*names: str) -> None:
     _xdo("key", "--clearmodifiers", *names)
 
 
+def _runs(secret: str) -> list[tuple[bool, str]]:
+    """Splits a secret into runs of digits and runs of other characters: [(is_digits, run)]."""
+    runs: list[tuple[bool, str]] = []
+    for ch in secret:
+        d = ch.isascii() and ch.isdigit()
+        if runs and runs[-1][0] == d:
+            runs[-1] = (d, runs[-1][1] + ch)
+        else:
+            runs.append((d, ch))
+    return runs
+
+
 def type_secret(secret: str) -> None:
-    """Type a secret as real keystrokes into the focused element. Read from stdin (never
-    argv, so not visible in ps); output discarded unread."""
-    r = _xdo("type", "--delay", "60", "--file", "-", timeout=30, stdin=secret)
-    ok = r.returncode == 0
-    del r
+    """Type a secret as real keystrokes into the focused element. Digits go through the keypad
+    (KP_0..KP_9): on layouts where the top row needs Shift (French AZERTY) the top-row digit
+    arrives with Shift held, which strict card fields reject; keypad digits arrive the same on
+    every layout. Everything is passed on stdin (never argv, so not visible in ps); output
+    discarded unread."""
+    ok = True
+    try:
+        for digits, run in _runs(secret):
+            if digits:
+                r = _xdo("-", timeout=30, stdin="key --delay 60 " + " ".join(f"KP_{c}" for c in run) + "\n")
+            else:
+                r = _xdo("type", "--delay", "60", "--file", "-", timeout=30, stdin=run)
+            ok = ok and r.returncode == 0
+            del r
+    finally:
+        secret = run = None
     if not ok:
         raise BrokerError("typing failed")
