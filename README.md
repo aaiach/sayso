@@ -92,17 +92,33 @@ matters to you, approve from a paired phone instead.
 
 Check it by hand: `PYTHONPATH=. python tests/manual_local_mode.py`.
 
-## Security notes
+## What it protects, and what it doesn't
 
-- **The card vault is as safe as your user session.** It lives in the OS secret store, which
-  any program running as you can read, including an agent that has a shell on this computer.
-  If agents with a shell run on the machine, don't store cards, or accept that risk.
-- The broker's own secrets (the phone-pairing and push keys) live in
-  the OS keyring (GNOME Keyring / Secret Service on Linux, Keychain on macOS), encrypted at rest.
-  Machines without one can opt into a 0600 file with `BROKER_SECRET_BACKEND=file`.
-- Never commit `.env` or anything from the state directory; the repo's `.gitignore` covers both.
-- Like desktop password managers, sayso runs as your user and doesn't defend against hostile
-  code running as you. Phone approval moves the approval to a separate device.
-- The phone's Noise code is our own short implementation; it is checked against the official
-  Noise test vectors and against the Python reference library. See
+**The bar is a desktop password manager's, like 1Password.** sayso runs as you; its keys and
+your vault cards sit in the OS keyring, unlocked with your session.
+
+- **Protected:** secrets never pass through the agent: not its prompts, tool results or logs,
+  so not the model provider's transcript. Every use shows on your phone with the real site and
+  certificate and needs your tap. Only your phone can approve, and only your phone (or you in a
+  terminal) can add or change cards. The relay, and anyone on the network, see only ciphertext.
+- **Not protected:** code running as you can read what you can: the keyring while your session
+  is unlocked, and a field after the broker fills it. That includes an agent with a shell, or one
+  running JavaScript in the page it drives. sayso keeps an honest agent from ever holding your
+  secrets and makes every use visible; it doesn't contain a hostile program running as you.
+  Prefer one-time codes and single-use or merchant-locked virtual cards; run untrusted agents
+  in a sandbox without your session.
+- **Chrome-saved secrets** live in the profile the agent drives, so for them the approval is a
+  go-ahead on record, not a lock. The vault is the locked path.
+- **Checked in CI:** a leak test sends marker secrets through every fill path the agent can
+  call, including failures, and fails if one appears in a tool result, output, log or state file.
+- Machines without an OS keyring can opt into a 0600 file with `BROKER_SECRET_BACKEND=file`
+  (not encrypted at rest). Never commit `.env` or the state directory; `.gitignore` covers both.
+- The phone's Noise code is our own short implementation, checked against the official Noise
+  test vectors and the Python reference library: see
   [`tests/noise_vectors/README.md`](tests/noise_vectors/README.md).
+
+Full protocol and threat model: [`PROTOCOL.html`](PROTOCOL.html).
+
+## License
+
+MIT, see [`LICENSE`](LICENSE).

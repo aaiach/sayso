@@ -1,0 +1,133 @@
+"""Leak test: marker secrets ("canaries") go through every fill path of the MCP tools, the ones
+the agent calls, including failures, and must never come back in what the agent or a log can
+see: tool results, stdout/stderr (fd level, so child processes too), Python logging, and the
+state directory apart from the vault file itself. Throwaway Chrome on https://example.com
+(test DOM written into the page), throwaway file vault, fake approver. Needs an X11 display.
+
+  python tests/e2e_leak_canary.py         (CI: under xvfb-run with a window manager)
+"""
+import asyncio
+import io
+import json
+import logging
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+TMP = tempfile.mkdtemp(prefix="sayso-leak-")
+PORT = 9557
+os.environ.update(BROKER_CDP=f"http://127.0.0.1:{PORT}", BROKER_PROFILE=f"{TMP}/profile",
+                  BROKER_TRUST_STORE=f"{TMP}/known_sites.json", BROKER_SECRET_BACKEND="file",
+                  BROKER_STATE_DIR=TMP, BROKER_APPROVER="local")
+from playwright.async_api import async_playwright  # noqa: E402
+
+from broker import channel  # noqa: E402
+from broker.cards import store  # noqa: E402
+from broker.mcp_server import server  # noqa: E402
+
+CARD = "4111222233334448"                      # Luhn-valid, matches no real test card
+PASSWORD, OTP = "cAnArY-pw-7Qx91", "90817263"
+CANARIES = [CARD, CARD[:12], " ".join(CARD[i:i + 4] for i in range(0, 16, 4)), PASSWORD, OTP]
+CHROME = os.environ.get("SAYSO_TEST_CHROME") or os.path.expanduser(
+    "~/.local/share/chrome-for-testing/current/chrome-linux64/chrome")
+PAGE = """<title>leak</title><p>Total: 9,99 €</p>
+<input id=num autocomplete=cc-number> <input id=exp autocomplete=cc-exp> <input id=cvc autocomplete=cc-csc>
+<input id=pw type=password> <input id=otp autocomplete=one-time-code>
+<input id=short autocomplete=one-time-code maxlength=3> <input id=full value=x>"""
+
+
+class Approver:                                 # stands in for the phone / local dialog
+    push_status = ""
+
+    def approve(self, req):
+        return True
+
+    def secret(self, req, what, optional=False):
+        if what == "cvc":
+            raise RuntimeError(f"approver crashed holding {PASSWORD}")   # must come out masked
+        return {"password": PASSWORD, "one-time code": OTP}[what]
+
+
+channel.which = lambda: channel.LOCAL
+channel.approver = lambda where, deadline: Approver()
+
+
+def scan(where: str, text: str) -> None:
+    for c in CANARIES:
+        assert c not in text, f"canary leaked into {where}"
+
+
+async def run(results: list) -> None:
+    site = "example.com"
+    fill = lambda secret, target: server.sayso_fill(site, secret, target, "leak test")  # noqa: E731
+    store.add("Canary card", CARD, "10/29", "123", "A Tester")
+    async with async_playwright() as p:
+        page = (await p.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")).contexts[0].pages[0]
+        await page.goto("https://example.com", wait_until="load")
+        await page.set_content(PAGE)
+        calls = [                                          # coroutines, run in order below
+            fill({"from": "vault"}, {"number": {"selector": "#num"}, "expiry": {"selector": "#exp"},
+                                     "cvc": {"selector": "#cvc"}}),                   # whole card
+            fill({"from": "vault"}, {"number": {"selector": "#num"}}),               # field not empty
+            fill({"from": "vault"}, {"number": {"selector": "#nope"}}),              # no such field
+            fill({"from": "user", "what": "password"}, {"selector": "#pw"}),         # typed password
+            fill({"from": "user", "what": "one-time code"}, {"selector": "#otp"}),   # typed code
+            fill({"from": "user", "what": "one-time code"}, {"selector": "#short"}), # cut short: kept
+            fill({"from": "user", "what": "one-time code"}, {"selector": "#short"}), # retry, reused
+            fill({"from": "user", "what": "password"}, {"selector": "#full"}),       # not allowed type
+            fill({"from": "user", "what": "cvc"}, {"selector": "#cvc"}),             # approver crash
+            server.sayso_check(site, {"from": "vault"}, {"number": {"selector": "#num"}}),
+            server.sayso_status(),
+        ]
+        for i, c in enumerate(calls):
+            if i == 6:
+                await page.fill("#short", "")              # the page clears it: retry types again
+            results.append(await c)
+        assert await page.input_value("#num") == CARD, "the fill itself must work"
+        assert await page.input_value("#pw") == PASSWORD and await page.input_value("#otp") == OTP
+
+
+def main() -> None:
+    out = tempfile.TemporaryFile()                       # catch fd 1/2: child processes too
+    saved = os.dup(1), os.dup(2)
+    log = io.StringIO()
+    logging.basicConfig(level=logging.DEBUG, stream=log, force=True)
+    results = []
+    os.dup2(out.fileno(), 1)
+    os.dup2(out.fileno(), 2)
+    try:
+        asyncio.run(run(results))
+    finally:
+        sys.stdout.flush(), sys.stderr.flush()
+        os.dup2(saved[0], 1)
+        os.dup2(saved[1], 2)
+    out.seek(0)
+    statuses = [r.get("status", "status") for r in results]
+    assert statuses[:9] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
+                            "refused", "error"], statuses
+    scan("tool results", json.dumps(results))
+    scan("stdout/stderr", out.read().decode(errors="replace"))
+    scan("logging", log.getvalue())
+    for root, _, files in os.walk(TMP):
+        for f in files:
+            path = os.path.join(root, f)
+            if f != "secrets.json" and "/profile/" not in path + "/":
+                scan(path, open(path, errors="replace").read())
+    print(f"ok {len(results)} tool calls, {len(CANARIES)} canaries: nothing leaked")
+
+
+if __name__ == "__main__":
+    chrome = subprocess.Popen([CHROME, f"--user-data-dir={TMP}/profile", f"--remote-debugging-port={PORT}",
+                               "--no-first-run", "--no-default-browser-check", "--window-size=1100,800",
+                               *(["--no-sandbox"] if os.environ.get("CI") else []), "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(3)
+        main()
+        print("leak canary check passed")
+    finally:
+        chrome.terminate()
+        chrome.wait(10)
+        shutil.rmtree(TMP, ignore_errors=True)

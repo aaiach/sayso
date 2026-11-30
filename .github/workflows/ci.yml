@@ -1,0 +1,47 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install .
+      - name: Unit tests
+        env:
+          PYTHONPATH: .
+        run: |
+          for t in tests/test_*.py; do echo "== $t"; python "$t"; done
+      - name: Noise test vectors (phone code)
+        run: node tests/noise_vectors/run.mjs
+
+  leak:
+    # Marker secrets through every MCP fill path; fails if one shows up in a tool result,
+    # stdout/stderr, logging or the state directory.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update && sudo apt-get install -y xdotool xvfb
+      - run: pip install .
+      - name: Leak canary
+        env:
+          PYTHONPATH: .
+        run: |
+          export SAYSO_TEST_CHROME="$(command -v google-chrome || command -v chromium)"
+          xvfb-run -a python tests/e2e_leak_canary.py
