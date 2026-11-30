@@ -4,8 +4,8 @@ Let AI agents use your passwords, one-time codes and payment cards **without eve
 them**. The agent drives the web page; a separate broker types the secret; you approve each
 use from your phone with one tap, and type codes or CVCs there when a site asks.
 
-> **Alpha.** Linux (X11) with Chrome. Approvals go to your phone (self-hosted relay + Home
-> Screen web app), or, when the agent runs on your own computer, to a desktop notification there.
+> **Alpha.** Linux (X11) with Chrome. Approvals go to your phone (a Home Screen web app your
+> computer serves to it privately over Tailscale), or to a desktop notification on the computer.
 
 ## How it works
 
@@ -18,7 +18,7 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
   rejects keystrokes), the broker keeps it for 60 seconds so the agent can fix its target and
   retry, at most 3 times, without asking you to approve and type it again.
 - **Card vault, one approval per payment.** You store cards once in your computer's secret store
-  (`python -m broker.cli add-card`: number, expiry, CVC and name, typed hidden) and pick a
+  (`sayso add-card`: number, expiry, CVC and name, typed hidden) and pick a
   **preferred card**, used for every payment unless you or the agent name another. The agent
   sees only names and last 4. One approval creates a **grant**: that card, that site and its
   certificate, up to 5 fills within 3 minutes. If the page clears the form or a field fails,
@@ -27,8 +27,8 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
   phone app's **Cards** section: add a card, pick the preferred one, remove one. The phone only
   nudges the computer, which then asks it the usual way; the card travels in the phone's
   encrypted, authenticated answer (Noise KK, like a typed approval code), so only your phone can
-  change the vault. It works while sayso runs on the computer (an agent session, or
-  `python -m broker.cli serve-phone`).
+  change the vault. It works whenever the computer is on: setup installs a small background
+  service.
 - **Secrets saved in Chrome** (Google Password Manager, Google Pay): the broker checks the site
   and asks you first; the agent then picks the approved entry in Chrome's autofill itself.
   (Chrome-saved secrets sit in the profile the agent drives, so they can't be locked away from it.)
@@ -42,48 +42,49 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
 
 Phone approval protocol: [`PROTOCOL.html`](PROTOCOL.html).
 
-## Try it (Linux, X11, Chrome)
+## Set it up (Linux, X11, Chrome)
 
 ```bash
-sudo apt install xdotool
-pip install -e .            # playwright, qrcode, cryptography, mcp
-cp .env.example .env        # set your browser's CDP endpoint and profile directory
+sudo apt install xdotool zenity
+uv tool install .           # from a clone of this repo (or: pipx install .); gives the `sayso` command
+sayso setup                 # connects your phone, installs the background service, pairs
+claude mcp add --scope user sayso -- sayso mcp
 ```
 
-Start Chrome with `--remote-debugging-port=9222 --user-data-dir=<profile>`, open a login or
-checkout page, then check the target (dry run), and fill. The request is the same JSON the MCP
-tool takes:
+`sayso setup` walks you through it and is safe to run again:
 
-```bash
-python -m broker.cli check '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
-python -m broker.cli fill  '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
-```
-
-You approve on your paired phone, or on this computer when no phone is paired (see Local mode).
-
-## Use it from an agent (MCP)
-
-```bash
-claude mcp add --scope user sayso -e PYTHONPATH=$PWD -- python -m broker.mcp_server
-```
-
-The agent gets three tools: `sayso_check` (dry run: is the target right?), `sayso_fill` (one
-secret into one field, after your approval) and `sayso_status`. It passes where the field is
-(a selector, the frame, "the focused field", split code boxes, or the expiry's month and year
-dropdowns) and which secret (a Chrome-saved
-password or card, or one you type when approving), never a value, never code. The approval
-appears on your phone, or on this computer when no phone is paired.
-
-## Phone approval (alpha)
-
-1. Deploy your relay (`relay/README.md`: Railway, or any Docker host with HTTPS).
-2. Put its URL in `.env` as `BROKER_RELAY_URL`.
-3. Run `python -m broker.cli setup` in a terminal: it checks the secret store, then shows a
-   QR code. Scan it on your phone, add sayso to the Home Screen,
+1. **Phone connection.** With [Tailscale](https://tailscale.com/download) on this computer and
+   your phone (free, same account), your computer serves the phone app itself, reachable only
+   from your own devices: nothing runs on a public server. The first time, Tailscale may print
+   a one-click link to turn on Serve for your tailnet. No Tailscale? Host the relay yourself
+   (`relay/README.md`) and give setup its address, or skip and approve on this computer.
+2. **Background service.** A systemd user service (`sayso.service`) that hosts the phone app
+   and answers the phone's Cards screen whenever the computer is on.
+3. **Pairing.** A QR code: scan it with the phone (Tailscale on), add sayso to the Home Screen,
    pair, and confirm the key fingerprint on both screens.
 
-Approvals then go to your phone: a notification, then Approve / Deny, plus any code, password
-or card detail you type there.
+Settings go to `~/.local/share/credential-broker/settings.env`. Tell sayso which browser the
+agent drives there too, or in the environment: `BROKER_CDP` (its DevTools endpoint, e.g. Chrome
+started with `--remote-debugging-port=9222`) and `BROKER_PROFILE` (its `--user-data-dir`);
+`.env.example` lists every setting.
+
+## Use it
+
+From an agent (MCP), the agent gets three tools: `sayso_check` (dry run: is the target right?),
+`sayso_fill` (one secret into one field, after your approval) and `sayso_status`. It passes
+where the field is (a selector, the frame, "the focused field", split code boxes, or the
+expiry's month and year dropdowns) and which secret (a vault card, a Chrome-saved password or
+card, or one you type when approving), never a value, never code.
+
+By hand, the same request as JSON, on a page open in that browser:
+
+```bash
+sayso check '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
+sayso fill  '{"site": "bank.example.com", "secret": {"from": "user", "what": "one-time code"}}'
+```
+
+Approvals go to your phone: a notification, then Approve / Deny, plus any code, password or card
+detail you type there.
 
 There is no PIN or authenticator step. Someone holding your unlocked phone already has the apps
 and sites it's logged into; a PIN would guard only the same things. The secrets that matter

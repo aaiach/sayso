@@ -7,8 +7,8 @@ import * as relay from "./relay.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const OFFLINE = "Your computer didn't answer. Card settings work while sayso runs there " +
-  "(an agent session, or: python -m broker.cli serve-phone).";
+const OFFLINE = "Your computer didn't answer. Is it on, with the sayso service running " +
+  "(systemctl --user status sayso)?";
 const pending = new Map();      // nudge id -> {command, resolve}: waiting for the computer's request
 const results = new Map();      // nudge id -> resolve: command sent, waiting for its result
 let shown = null;               // renders a card list on screen

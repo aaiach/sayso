@@ -5,9 +5,9 @@ second exchange. So the phone never starts a handshake: every secret it sends is
 authenticated, replay-proof msg 2, exactly like an approval.
 
 A forged or replayed nudge only makes the broker send the phone its card list, which the
-phone answers with nothing. Runs as a background thread of the MCP server, or in the
-foreground with `python -m broker.cli serve-phone`; with several broker processes, a list
-of handled nudge ids makes sure only one answers each nudge.
+phone answers with nothing. Runs in the background service (`sayso serve`, installed by
+`sayso setup`); if several run anyway, a list of handled nudge ids makes sure only one answers
+each nudge.
 """
 from __future__ import annotations
 
@@ -74,7 +74,5 @@ def serve(stop: threading.Event | None = None) -> None:
             stop.wait(5)                       # relay unreachable, phone gone: try again shortly
 
 
-def start_background() -> threading.Event:
-    stop = threading.Event()
+def start_background(stop: threading.Event) -> None:
     threading.Thread(target=serve, args=(stop,), daemon=True, name="phone-cards").start()
-    return stop

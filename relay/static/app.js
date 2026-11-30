@@ -6,7 +6,7 @@ import { pair, parse, subscribe } from "./pair.js";
 import * as store from "./store.js";
 import { native, nativeProblem } from "./x25519.js";
 
-const VERSION = "7";                          // shown on screen, to tell which app build is running
+const VERSION = "8";                          // shown on screen, to tell which app build is running
 const $ = (id) => document.getElementById(id);
 const show = (id, on = true) => $(id).classList.toggle("hidden", !on);
 const status = (t) => { $("status").textContent = t; };
