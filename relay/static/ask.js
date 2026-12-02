@@ -7,6 +7,7 @@ const SPECS = {
   card_number: { label: "Card number", numeric: true, ac: "cc-number", min: 12, max: 19, group: true },
   expiry: { label: "Expiry", numeric: true, ac: "cc-exp", expiry: true },
   password: { label: "Password", ac: "current-password", password: true },
+  text: { label: "Value (as the site expects it)", ac: "off" },
 };
 const el = (tag, props = {}, ...kids) => {
   const e = Object.assign(document.createElement(tag), props);

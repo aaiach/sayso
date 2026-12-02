@@ -17,6 +17,7 @@ from . import cdp, focus
 
 TEXTLIKE = {"text", "tel", "number", "email", "password", ""}
 FIELD_TYPES = {"password": {"password"}, "otp": TEXTLIKE - {"email"},
+               "text": TEXTLIKE,
                "card": {"text", "tel", "number", ""}, "cvc": {"text", "tel", "number", "password", ""}}
 
 _FACTS_JS = """e => ({tag: e.tagName, type: (e.getAttribute('type') || '').toLowerCase(),
@@ -68,7 +69,7 @@ async def _check_field(page, frame, locator, kind: str, types: set[str]) -> None
     f = await facts(locator)
     if f["disabled"]:
         raise BrokerError("field is disabled")
-    if not (f["tag"] == "TEXTAREA" and kind == "otp" or f["editable"]
+    if not (f["tag"] == "TEXTAREA" and kind in ("otp", "text") or f["editable"]
             or f["tag"] == "INPUT" and f["type"] in types):
         raise BrokerError(f"field is <{f['tag'].lower()} type={f['type'] or 'text'}>, "
                           f"not allowed for {kind} (allowed: {', '.join(sorted(t or 'text' for t in types))})")

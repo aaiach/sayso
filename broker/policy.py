@@ -1,7 +1,7 @@
 """Where a secret may be written — general rules, no per-site allowlist.
 
 - The page must be HTTPS and Chrome must judge it secure (checked in browser/identity.py).
-- password / otp: only into the site's own frame or a frame on the same registrable domain
+- password / otp / text: only into the site's own frame or a frame on the same registrable domain
   (login.example.com on www.example.com). Never a foreign frame.
 - card / cvc: only into the site's own frame, or a frame from a known payment provider.
 
@@ -29,7 +29,7 @@ PAYMENT_PROVIDERS: tuple[str, ...] = (
     "redsys.es",                          # Redsys (most Spanish banks' card terminals)
 )
 
-KINDS = ("password", "otp", "card", "cvc")
+KINDS = ("password", "otp", "text", "card", "cvc")
 
 
 def _matches(hostname: str, entry: str) -> bool:
@@ -52,7 +52,7 @@ def frame_allowed(site: str, frame_url: str, kind: str) -> bool:
     fh = frame_url.split("/")[2]
     if fh == site:
         return True
-    if kind in ("password", "otp"):
+    if kind in ("password", "otp", "text"):
         return registrable(fh) == registrable(site)
     return any(_matches(fh, p) for p in PAYMENT_PROVIDERS)
 

@@ -10,6 +10,7 @@ from ..errors import BrokerError
 WHAT = {
     "one-time code": ("otp", 'input[autocomplete="one-time-code"]'),
     "password": ("password", 'input[type="password"]'),
+    "text": ("text", None),                                      # any other private text: ID, passport no.
     "cvc": ("cvc", 'input[autocomplete="cc-csc"]'),
     "card_number": ("card", 'input[autocomplete="cc-number"]'),
     "expiry": ("card", 'input[autocomplete="cc-exp"]'),
@@ -22,6 +23,8 @@ async def locate(page, t: tg.Target, what: str):
     if what not in WHAT:
         raise BrokerError(f"unknown secret {what!r} (choose from {', '.join(WHAT)})")
     kind, default = WHAT[what]
+    if default is None and not (t.selector or t.focused):
+        raise BrokerError(f"{what} needs a target: a selector or the focused field")
     if t.chrome_prompt:
         if what != "cvc":
             raise BrokerError("chrome_prompt is only for the CVC Chrome asks for")

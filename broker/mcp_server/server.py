@@ -39,8 +39,10 @@ SECRET_DOC = """secret says which secret, one of:
       yourself and pick exactly that entry. If Chrome then asks for the CVC, call again with
       {"from": "user", "what": "cvc"} and target {"chrome_prompt": true}.
   {"from": "google_password", "username": "user@example.com"}
-  {"from": "user", "what": "one-time code" | "password" | "cvc" | "card_number" | "expiry"}
-      the user types it when approving; the broker types it into the target. If it doesn't
+  {"from": "user", "what": "one-time code" | "password" | "cvc" | "card_number" | "expiry" | "text"}
+      the user types it when approving; the broker types it into the target. "text" is any
+      other private value (passport / ID number, tax ID, date of birth...) for a text field the
+      agent targets: label must say what it is, e.g. 'Iberia claim, passport number'. If it doesn't
       get in (status partial, or an error), the approved value is kept for 60 s: fix the
       target and call again for the same secret; the user isn't asked again."""
 

@@ -9,7 +9,7 @@ from ..errors import BrokerError
 
 @dataclass(frozen=True)
 class Request:
-    kind: str                 # "card" | "cvc" | "password" | "otp"
+    kind: str                 # "card" | "cvc" | "password" | "otp" | "text"
     site: str                 # top-level host, from CDP
     frame: str                # frame host the secret goes into
     label: str                # e.g. "My Visa ••4242" or "user@example.com"
@@ -28,6 +28,7 @@ SECRET_FORMATS = {
     "card_number": re.compile(r"\d{12,19}"),
     "expiry": re.compile(r"(0[1-9]|1[0-2])/?\d{2}"),
     "password": re.compile(r".+"),
+    "text": re.compile(r".+"),
     "one-time code": re.compile(r"[0-9A-Za-z]{4,10}"),
 }
 

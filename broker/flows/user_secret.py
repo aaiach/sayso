@@ -16,10 +16,13 @@ RETRY_HINT = (f"the value the user approved is kept for {grants.TYPED_RETRY[0]} 
 
 
 async def fill(page, approver: Approver, t: tg.Target, what: str, label: str) -> dict:
+    if what == "text" and not label.strip():
+        raise BrokerError("secret text needs a label saying what it is (e.g. 'passport number')")
     frame, field, kind = await fields.locate(page, t, what)
     hint = await common.length_hint(field) if what in ("one-time code", "cvc") else None
     req, ident = await common.request(page, frame, kind, label, ((what, hint),))
-    k = grants.key(ident.host, ident.sha256, "typed", cdp.host(frame.url), what)
+    k = grants.key(ident.host, ident.sha256, "typed", cdp.host(frame.url),
+                   f"text: {label}" if what == "text" else what)     # a kept value only refills the same thing
     grant = grants.use(k)
     if grant:
         secret = grant.value

@@ -30,14 +30,14 @@ from broker.cards import store  # noqa: E402
 from broker.mcp_server import server  # noqa: E402
 
 CARD = "4111222233334448"                      # Luhn-valid, matches no real test card
-PASSWORD, OTP = "cAnArY-pw-7Qx91", "90817263"
-CANARIES = [CARD, CARD[:12], " ".join(CARD[i:i + 4] for i in range(0, 16, 4)), PASSWORD, OTP]
+PASSWORD, OTP, DOC = "cAnArY-pw-7Qx91", "90817263", "ZX77CANARY31"
+CANARIES = [CARD, CARD[:12], " ".join(CARD[i:i + 4] for i in range(0, 16, 4)), PASSWORD, OTP, DOC]
 CHROME = os.environ.get("SAYSO_TEST_CHROME") or os.path.expanduser(
     "~/.local/share/chrome-for-testing/current/chrome-linux64/chrome")
 PAGE = """<title>leak</title><p>Total: 9,99 €</p>
 <input id=num autocomplete=cc-number> <input id=exp autocomplete=cc-exp> <input id=cvc autocomplete=cc-csc>
 <input id=pw type=password> <input id=otp autocomplete=one-time-code>
-<input id=short autocomplete=one-time-code maxlength=3> <input id=full value=x>"""
+<input id=short autocomplete=one-time-code maxlength=3> <input id=full value=x> <input id=doc name=documentNumber>"""
 
 
 class Approver:                                 # stands in for the phone / local dialog
@@ -49,7 +49,7 @@ class Approver:                                 # stands in for the phone / loca
     def secret(self, req, what, optional=False):
         if what == "cvc":
             raise RuntimeError(f"approver crashed holding {PASSWORD}")   # must come out masked
-        return {"password": PASSWORD, "one-time code": OTP}[what]
+        return {"password": PASSWORD, "one-time code": OTP, "text": DOC}[what]
 
 
 channel.which = lambda: channel.LOCAL
@@ -80,6 +80,8 @@ async def run(results: list) -> None:
             fill({"from": "user", "what": "one-time code"}, {"selector": "#short"}), # retry, reused
             fill({"from": "user", "what": "password"}, {"selector": "#full"}),       # not allowed type
             fill({"from": "user", "what": "cvc"}, {"selector": "#cvc"}),             # approver crash
+            fill({"from": "user", "what": "text"}, {"selector": "#doc"}),            # private text
+            fill({"from": "user", "what": "text"}, None),                           # text needs a target
             server.sayso_check(site, {"from": "vault"}, {"number": {"selector": "#num"}}),
             server.sayso_status(),
         ]
@@ -89,6 +91,7 @@ async def run(results: list) -> None:
             results.append(await c)
         assert await page.input_value("#num") == CARD, "the fill itself must work"
         assert await page.input_value("#pw") == PASSWORD and await page.input_value("#otp") == OTP
+        assert await page.input_value("#doc") == DOC
 
 
 def main() -> None:
@@ -107,8 +110,8 @@ def main() -> None:
         os.dup2(saved[1], 2)
     out.seek(0)
     statuses = [r.get("status", "status") for r in results]
-    assert statuses[:9] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
-                            "refused", "error"], statuses
+    assert statuses[:11] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
+                             "refused", "error", "filled", "refused"], statuses
     scan("tool results", json.dumps(results))
     scan("stdout/stderr", out.read().decode(errors="replace"))
     scan("logging", log.getvalue())

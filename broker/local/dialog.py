@@ -13,7 +13,8 @@ from ..errors import BrokerError
 
 SEP = "\x1f"              # unit separator: can't be typed into a field
 LABELS = {"one-time code": "Code", "cvc": "Security code (CVC)", "card_number": "Card number",
-          "expiry": "Expiry (MM/YY)", "password": "Password"}
+          "expiry": "Expiry (MM/YY)", "password": "Password",
+          "text": "Value"}
 
 
 def available() -> bool:
