@@ -10,7 +10,7 @@ from . import spec as sp
 from .approval import Approver
 from .browser import cdp, identity
 from .errors import BrokerError, masked
-from .flows import saved, user_secret, vault_card
+from .flows import saved, upload, user_secret, vault_card
 
 
 class Expiring:
@@ -47,6 +47,8 @@ async def run(s: sp.FillSpec, approver: Approver) -> dict:
             return await vault_card.fill(page, approver, s.parts, sec, sp.label(s))
         if sec["from"] in ("google_password", "google_card"):
             return await saved.approve(page, approver, s.tgt, sec)
+        if sec["from"] == "file":
+            return await upload.fill(page, approver, s.tgt, sec["path"], s.label)
         return await user_secret.fill(page, approver, s.tgt, sec["what"], sp.label(s))
 
 

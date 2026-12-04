@@ -44,10 +44,15 @@ SECRET_DOC = """secret says which secret, one of:
       other private value (passport / ID number, tax ID, date of birth...) for a text field the
       agent targets: label must say what it is, e.g. 'Iberia claim, passport number'. If it doesn't
       get in (status partial, or an error), the approved value is kept for 60 s: fix the
-      target and call again for the same secret; the user isn't asked again."""
+      target and call again for the same secret; the user isn't asked again.
+  {"from": "file", "path": "/absolute/path/to/scan.pdf"}
+      UPLOAD a local file (an ID or passport scan, a certificate...) into a file input, with
+      target {"selector": "input[type=file]"} (+ "frame"); the input may be hidden. The user
+      sees the file's name, folder, size and type and approves; the broker sets the file
+      itself (status "uploaded"). Never open or read the file yourself: it isn't needed."""
 
 mcp = MCPServer("sayso", instructions=(
-    "Fill passwords, one-time codes and cards without seeing them. You drive the page; call "
+    "Fill passwords, one-time codes, cards and private text, and upload files (ID scans), without seeing them. You drive the page; call "
     "sayso_check to verify a target (no approval needed), then sayso_fill once per secret. "
     "For a card payment, call sayso_status first: pay with the vault (from=vault, the user's "
     "preferred card by default) when vault_cards lists one, else a Chrome-saved card "
@@ -76,7 +81,7 @@ async def sayso_check(site: str, secret: dict, target: dict | None = None) -> di
 @mcp.tool(description="Fill ONE secret into ONE target on the open tab, after the user approves "
           "(one approval per call, ~2 min to answer). The broker re-checks the site and field, "
           "types real keystrokes, and returns only a status: filled | partial | approved (Chrome-"
-          "saved secrets: you pick the entry) | denied | timeout | refused | error, with a reason "
+          "saved secrets: you pick the entry) | uploaded (files) | denied | timeout | refused | error, with a reason "
           "you can act on (e.g. retarget and retry). It never submits.\n\n"
           f"site: host of the open tab.\n{TARGET_DOC}\n{SECRET_DOC}\n"
           "label: what the user sees on the approval card (e.g. 'Example login, SMS code').")

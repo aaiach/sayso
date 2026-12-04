@@ -8,7 +8,7 @@ from .browser.target import Target
 from .errors import BrokerError
 from .flows.fields import WHAT
 
-SOURCES = ("vault", "google_password", "google_card", "user")
+SOURCES = ("vault", "google_password", "google_card", "user", "file")
 
 
 @dataclass(frozen=True)
@@ -59,6 +59,10 @@ def parse(d: dict) -> FillSpec:
         _require(s.secret, "card", "last4")
         if not str(s.secret["last4"]).isdigit() or len(str(s.secret["last4"])) != 4:
             raise BrokerError("secret.last4 must be 4 digits")
+    elif src == "file":
+        _require(s.secret, "path")
+        if not s.tgt.selector:
+            raise BrokerError("a file upload needs target {\"selector\": ...}")
     elif s.secret.get("what") not in WHAT or s.secret["what"] == "name":
         raise BrokerError(f"secret.what must be one of {', '.join(w for w in WHAT if w != 'name')}")
     if src in ("google_password", "google_card") and (s.tgt.boxes or s.tgt.chrome_prompt or s.tgt.month):
@@ -69,6 +73,6 @@ def parse(d: dict) -> FillSpec:
 
 def label(s: FillSpec) -> str:
     """What the user sees on the approval card."""
-    if s.label or s.secret.get("from") == "vault":
+    if s.label or s.secret.get("from") in ("vault", "file"):
         return s.label
     return s.secret.get("what", "")

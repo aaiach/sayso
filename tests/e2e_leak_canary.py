@@ -30,14 +30,15 @@ from broker.cards import store  # noqa: E402
 from broker.mcp_server import server  # noqa: E402
 
 CARD = "4111222233334448"                      # Luhn-valid, matches no real test card
-PASSWORD, OTP, DOC = "cAnArY-pw-7Qx91", "90817263", "ZX77CANARY31"
-CANARIES = [CARD, CARD[:12], " ".join(CARD[i:i + 4] for i in range(0, 16, 4)), PASSWORD, OTP, DOC]
+PASSWORD, OTP, DOC, SCAN = "cAnArY-pw-7Qx91", "90817263", "ZX77CANARY31", "sCaN-cOnTeNt-51k"
+CANARIES = [CARD, CARD[:12], " ".join(CARD[i:i + 4] for i in range(0, 16, 4)), PASSWORD, OTP, DOC, SCAN]
 CHROME = os.environ.get("SAYSO_TEST_CHROME") or os.path.expanduser(
     "~/.local/share/chrome-for-testing/current/chrome-linux64/chrome")
 PAGE = """<title>leak</title><p>Total: 9,99 €</p>
 <input id=num autocomplete=cc-number> <input id=exp autocomplete=cc-exp> <input id=cvc autocomplete=cc-csc>
 <input id=pw type=password> <input id=otp autocomplete=one-time-code>
-<input id=short autocomplete=one-time-code maxlength=3> <input id=full value=x> <input id=doc name=documentNumber>"""
+<input id=short autocomplete=one-time-code maxlength=3> <input id=full value=x> <input id=doc name=documentNumber>
+<label>Upload<input id=scan type=file name=passport hidden></label>"""
 
 
 class Approver:                                 # stands in for the phone / local dialog
@@ -65,6 +66,9 @@ async def run(results: list) -> None:
     site = "example.com"
     fill = lambda secret, target: server.sayso_fill(site, secret, target, "leak test")  # noqa: E731
     store.add("Canary card", CARD, "10/29", "123", "A Tester")
+    os.makedirs(f"{TMP}/upload")
+    with open(f"{TMP}/upload/id-scan.png", "w") as f:                       # the file is scanned too:
+        f.write(SCAN * 50)                                                   # excluded by name below
     async with async_playwright() as p:
         page = (await p.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")).contexts[0].pages[0]
         await page.goto("https://example.com", wait_until="load")
@@ -82,7 +86,10 @@ async def run(results: list) -> None:
             fill({"from": "user", "what": "cvc"}, {"selector": "#cvc"}),             # approver crash
             fill({"from": "user", "what": "text"}, {"selector": "#doc"}),            # private text
             fill({"from": "user", "what": "text"}, None),                           # text needs a target
+            fill({"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#scan"}),  # hidden input
+            fill({"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#doc"}),   # not a file input
             server.sayso_check(site, {"from": "vault"}, {"number": {"selector": "#num"}}),
+            server.sayso_check(site, {"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#scan"}),
             server.sayso_status(),
         ]
         for i, c in enumerate(calls):
@@ -92,6 +99,7 @@ async def run(results: list) -> None:
         assert await page.input_value("#num") == CARD, "the fill itself must work"
         assert await page.input_value("#pw") == PASSWORD and await page.input_value("#otp") == OTP
         assert await page.input_value("#doc") == DOC
+        assert await page.evaluate("async () => (await document.querySelector('#scan').files[0].text())") == SCAN * 50
 
 
 def main() -> None:
@@ -110,15 +118,15 @@ def main() -> None:
         os.dup2(saved[1], 2)
     out.seek(0)
     statuses = [r.get("status", "status") for r in results]
-    assert statuses[:11] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
-                             "refused", "error", "filled", "refused"], statuses
+    assert statuses[:13] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
+                             "refused", "error", "filled", "refused", "uploaded", "refused"], statuses
     scan("tool results", json.dumps(results))
     scan("stdout/stderr", out.read().decode(errors="replace"))
     scan("logging", log.getvalue())
     for root, _, files in os.walk(TMP):
         for f in files:
             path = os.path.join(root, f)
-            if f != "secrets.json" and "/profile/" not in path + "/":
+            if f not in ("secrets.json", "id-scan.png") and "/profile/" not in path + "/":
                 scan(path, open(path, errors="replace").read())
     print(f"ok {len(results)} tool calls, {len(CANARIES)} canaries: nothing leaked")
 

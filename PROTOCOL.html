@@ -297,7 +297,7 @@ a:focus-visible{outline:2px solid var(--trusted);outline-offset:2px}
 
 approval
 R      = { v:2, id, site:"bank.example.com", frame:"bank.example.com",
-           kind:"otp"|"password"|"card"|"cvc", item:"Bank SMS code", amount:null|"65,00 €",
+           kind:"otp"|"password"|"text"|"file"|"card"|"cvc", item:"Bank SMS code", amount:null|"65,00 €",
            certificate:"&lt;subject&gt; by &lt;issuer&gt;, sha256 &lt;fp…&gt;", warnings:["first time on this site"],
            asks:[{what:"one-time code", length:6}], expires }
 msg 1  broker → phone   KK  -> e, es, ss   payload = JSON(R)

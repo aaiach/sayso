@@ -9,7 +9,7 @@ from ..errors import BrokerError
 
 @dataclass(frozen=True)
 class Request:
-    kind: str                 # "card" | "cvc" | "password" | "otp" | "text"
+    kind: str                 # "card" | "cvc" | "password" | "otp" | "text" | "file"
     site: str                 # top-level host, from CDP
     frame: str                # frame host the secret goes into
     label: str                # e.g. "My Visa ••4242" or "user@example.com"

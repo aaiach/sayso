@@ -17,6 +17,11 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
   expiry dropdowns. The agent never sees them. If a value doesn't get in (a pop-up, a field that
   rejects keystrokes), the broker keeps it for 60 seconds so the agent can fix its target and
   retry, at most 3 times, without asking you to approve and type it again.
+- **Private text and files.** Other private values (a passport or ID number, a tax ID) are typed
+  the same way, with `"what": "text"` and a label saying what it is. A local file, such as an
+  ID scan, can be uploaded into a page's file input with `{"from": "file", "path": ...}`: you
+  see its name, folder, size and type, and on approval the broker sets it on the input itself.
+  The agent never needs to open the file.
 - **Card vault, one approval per payment.** You store cards once in your computer's secret store
   (`sayso add-card`: number, expiry, CVC and name, typed hidden) and pick a
   **preferred card**, used for every payment unless you or the agent name another. The agent

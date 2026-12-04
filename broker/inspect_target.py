@@ -5,7 +5,7 @@ from __future__ import annotations
 from . import spec as sp, trust_store
 from .browser import cdp, identity, target as tg
 from .errors import BrokerError
-from .flows import fields, saved, vault_card
+from .flows import fields, saved, upload, vault_card
 
 
 async def _field_facts(frame, loc) -> dict:
@@ -45,6 +45,14 @@ async def check(s: sp.FillSpec) -> dict:
         elif src in ("google_password", "google_card"):
             frame, field, _ = await saved.locate(page, t, src)
             out["field"] = await _field_facts(frame, field)
+        elif src == "file":
+            f = upload.file_facts(s.secret["path"])
+            frame, loc = await upload.locate(page, t)
+            facts = await tg.facts(loc)
+            out["field"] = {"frame": cdp.host(frame.url), "tag": "input", "type": "file",
+                            "name": facts["name"], "id": facts["id"], "visible": await loc.is_visible(),
+                            "files_now": len(await upload.chosen(loc))}
+            out["file"] = {k: f[k] for k in ("name", "folder", "size", "type")}
         elif t.chrome_prompt:
             out["chrome_prompt"] = "not checked until fill (needs Chrome active, nothing focused)"
         else:
