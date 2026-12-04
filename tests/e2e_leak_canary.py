@@ -38,7 +38,9 @@ PAGE = """<title>leak</title><p>Total: 9,99 €</p>
 <input id=num autocomplete=cc-number> <input id=exp autocomplete=cc-exp> <input id=cvc autocomplete=cc-csc>
 <input id=pw type=password> <input id=otp autocomplete=one-time-code>
 <input id=short autocomplete=one-time-code maxlength=3> <input id=full value=x> <input id=doc name=documentNumber>
-<label>Upload<input id=scan type=file name=passport hidden></label>"""
+<label>Upload<input id=scan type=file name=passport hidden></label>
+<iframe id=same src="https://www.example.com/" width=500 height=100></iframe>
+<iframe id=other src="https://example.org/" width=500 height=100></iframe>"""
 
 
 class Approver:                                 # stands in for the phone / local dialog
@@ -73,6 +75,9 @@ async def run(results: list) -> None:
         page = (await p.chromium.connect_over_cdp(f"http://127.0.0.1:{PORT}")).contexts[0].pages[0]
         await page.goto("https://example.com", wait_until="load")
         await page.set_content(PAGE)
+        await page.wait_for_load_state("load")
+        for f in page.frames[1:]:                          # card fields inside each iframe
+            await f.set_content("<input id=pnum autocomplete=cc-number>")
         calls = [                                          # coroutines, run in order below
             fill({"from": "vault"}, {"number": {"selector": "#num"}, "expiry": {"selector": "#exp"},
                                      "cvc": {"selector": "#cvc"}}),                   # whole card
@@ -88,6 +93,8 @@ async def run(results: list) -> None:
             fill({"from": "user", "what": "text"}, None),                           # text needs a target
             fill({"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#scan"}),  # hidden input
             fill({"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#doc"}),   # not a file input
+            fill({"from": "vault"}, {"number": {"selector": "#pnum", "frame": "www.example.com"}}),  # same-site frame
+            fill({"from": "vault"}, {"number": {"selector": "#pnum", "frame": "example.org"}}),      # foreign frame
             server.sayso_check(site, {"from": "vault"}, {"number": {"selector": "#num"}}),
             server.sayso_check(site, {"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#scan"}),
             server.sayso_status(),
@@ -99,6 +106,8 @@ async def run(results: list) -> None:
         assert await page.input_value("#num") == CARD, "the fill itself must work"
         assert await page.input_value("#pw") == PASSWORD and await page.input_value("#otp") == OTP
         assert await page.input_value("#doc") == DOC
+        same = next(f for f in page.frames if f.url.startswith("https://www.example.com"))
+        assert await same.input_value("#pnum") == CARD, "card into the same-site frame"
         assert await page.evaluate("async () => (await document.querySelector('#scan').files[0].text())") == SCAN * 50
 
 
@@ -118,8 +127,8 @@ def main() -> None:
         os.dup2(saved[1], 2)
     out.seek(0)
     statuses = [r.get("status", "status") for r in results]
-    assert statuses[:13] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
-                             "refused", "error", "filled", "refused", "uploaded", "refused"], statuses
+    assert statuses[:15] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
+                             "refused", "error", "filled", "refused", "uploaded", "refused", "filled", "refused"], statuses
     scan("tool results", json.dumps(results))
     scan("stdout/stderr", out.read().decode(errors="replace"))
     scan("logging", log.getvalue())

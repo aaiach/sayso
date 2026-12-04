@@ -1,13 +1,18 @@
 """Where a secret may be written — general rules, no per-site allowlist.
 
 - The page must be HTTPS and Chrome must judge it secure (checked in browser/identity.py).
-- password / otp / text / file: only into the site's own frame or a frame on the same registrable domain
-  (login.example.com on www.example.com). Never a foreign frame.
-- card / cvc: only into the site's own frame, or a frame from a known payment provider.
+- Every secret may go into the site's own frame or a frame on the same registrable domain
+  (login.example.com or pay.example.com on www.example.com). Registrable domains come from the
+  Public Suffix List, so two tenants of a shared host (a.github.io, b.github.io) never match;
+  IP addresses only match themselves. Frames must be HTTPS (Chrome blocks bad certificates).
+- card / cvc may also go into a frame from a known payment provider. Never another foreign frame.
 
 The user's approval (which shows the real origin and certificate) is the per-site decision.
 """
 from __future__ import annotations
+
+import ipaddress
+from functools import lru_cache
 
 from .errors import BrokerError
 
@@ -36,12 +41,22 @@ def _matches(hostname: str, entry: str) -> bool:
     return hostname == entry or hostname.endswith("." + entry)
 
 
+@lru_cache(maxsize=1)
+def _psl():
+    from publicsuffixlist import PublicSuffixList    # bundled list, no network
+    return PublicSuffixList()
+
+
 def registrable(hostname: str) -> str:
-    """Naive registrable domain (last two labels; three for e.g. co.uk / com.au)."""
-    parts = hostname.split(".")
-    if len(parts) >= 3 and len(parts[-2]) <= 3 and len(parts[-1]) == 2:
-        return ".".join(parts[-3:])
-    return ".".join(parts[-2:])
+    """eTLD+1 from the Public Suffix List (private section included); an IP address, a public
+    suffix or an unknown single label is its own registrable domain."""
+    host = hostname.lower().rstrip(".").split(":")[0] if not hostname.startswith("[") else hostname
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return host
+    except ValueError:
+        pass
+    return _psl().privatesuffix(host) or host
 
 
 def frame_allowed(site: str, frame_url: str, kind: str) -> bool:
@@ -52,9 +67,9 @@ def frame_allowed(site: str, frame_url: str, kind: str) -> bool:
     fh = frame_url.split("/")[2]
     if fh == site:
         return True
-    if kind in ("password", "otp", "text", "file"):
-        return registrable(fh) == registrable(site)
-    return any(_matches(fh, p) for p in PAYMENT_PROVIDERS)
+    if registrable(fh) == registrable(site):
+        return True
+    return kind in ("card", "cvc") and any(_matches(fh, p) for p in PAYMENT_PROVIDERS)
 
 
 def check(site: str, frame_url: str, kind: str) -> None:
