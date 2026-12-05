@@ -78,6 +78,7 @@ async def run(results: list) -> None:
         await page.wait_for_load_state("load")
         for f in page.frames[1:]:                          # card fields inside each iframe
             await f.set_content("<input id=pnum autocomplete=cc-number>")
+        await page.wait_for_timeout(1500)                  # let the frames settle before the first fill
         calls = [                                          # coroutines, run in order below
             fill({"from": "vault"}, {"number": {"selector": "#num"}, "expiry": {"selector": "#exp"},
                                      "cvc": {"selector": "#cvc"}}),                   # whole card
