@@ -45,8 +45,10 @@ PAGE = """<title>leak</title><p>Total: 9,99 €</p>
 
 class Approver:                                 # stands in for the phone / local dialog
     push_status = ""
+    warnings = []                               # every warning the user would have been shown
 
     def approve(self, req):
+        Approver.warnings += req.warnings
         return True
 
     def secret(self, req, what, optional=False):
@@ -95,7 +97,8 @@ async def run(results: list) -> None:
             fill({"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#scan"}),  # hidden input
             fill({"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#doc"}),   # not a file input
             fill({"from": "vault"}, {"number": {"selector": "#pnum", "frame": "www.example.com"}}),  # same-site frame
-            fill({"from": "vault"}, {"number": {"selector": "#pnum", "frame": "example.org"}}),      # foreign frame
+            fill({"from": "vault"}, {"number": {"selector": "#pnum", "frame": "example.org"}}),      # foreign: warned
+            fill({"from": "user", "what": "password"}, {"selector": "#pnum", "frame": "example.org"}),  # never foreign
             server.sayso_check(site, {"from": "vault"}, {"number": {"selector": "#num"}}),
             server.sayso_check(site, {"from": "file", "path": f"{TMP}/upload/id-scan.png"}, {"selector": "#scan"}),
             server.sayso_status(),
@@ -107,8 +110,12 @@ async def run(results: list) -> None:
         assert await page.input_value("#num") == CARD, "the fill itself must work"
         assert await page.input_value("#pw") == PASSWORD and await page.input_value("#otp") == OTP
         assert await page.input_value("#doc") == DOC
-        same = next(f for f in page.frames if f.url.startswith("https://www.example.com"))
-        assert await same.input_value("#pnum") == CARD, "card into the same-site frame"
+        for host in ("https://www.example.com", "https://example.org"):
+            f = next(f for f in page.frames if f.url.startswith(host))
+            assert await f.input_value("#pnum") == CARD, f"card into the frame on {host}"
+        foreign = [w for w in Approver.warnings if "frame from example.org" in w]
+        assert len(foreign) == 1, Approver.warnings                  # warned once, then remembered
+        assert not [w for w in Approver.warnings if "www.example.com" in w]     # same site: no warning
         assert await page.evaluate("async () => (await document.querySelector('#scan').files[0].text())") == SCAN * 50
 
 
@@ -128,8 +135,8 @@ def main() -> None:
         os.dup2(saved[1], 2)
     out.seek(0)
     statuses = [r.get("status", "status") for r in results]
-    assert statuses[:15] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
-                             "refused", "error", "filled", "refused", "uploaded", "refused", "filled", "refused"], statuses
+    assert statuses[:16] == ["filled", "partial", "refused", "filled", "filled", "partial", "partial",
+                             "refused", "error", "filled", "refused", "uploaded", "refused", "filled", "filled", "refused"], statuses
     scan("tool results", json.dumps(results))
     scan("stdout/stderr", out.read().decode(errors="replace"))
     scan("logging", log.getvalue())

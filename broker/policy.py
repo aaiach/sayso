@@ -5,10 +5,12 @@
   (login.example.com or pay.example.com on www.example.com). Registrable domains come from the
   Public Suffix List, so two tenants of a shared host (a.github.io, b.github.io) never match;
   IP addresses only match themselves. Frames must be HTTPS (Chrome blocks bad certificates).
-- card / cvc may also go into a frame from a known payment provider, and so may a one-time code
-  (card checks such as Click to Pay or 3-D Secure ask for it there). Never another foreign frame.
+- card / cvc / one-time code may also go into a frame from another domain (payment forms often
+  come from a payment company). Such a frame is "foreign" unless it is a known payment provider
+  below; the first time a foreign frame is used on a site, the approval warns the user, who
+  decides (see trust_store.frame_warnings). Passwords, private text and files never do.
 
-The user's approval (which shows the real origin and certificate) is the per-site decision.
+The user's approval (which shows the real origin, frame and certificate) is the decision.
 """
 from __future__ import annotations
 
@@ -17,8 +19,9 @@ from functools import lru_cache
 
 from .errors import BrokerError
 
-# Payment-provider frame hosts. A frame matches if its host equals an entry or ends with
-# "." + entry. Extend deliberately: these are the only foreign frames that may receive cards.
+# Known payment-provider frame hosts: cards go into them without a first-time warning. A frame
+# matches if its host equals an entry or ends with "." + entry. Optional: a provider missing
+# here still works, the user just sees one warning the first time on each site.
 PAYMENT_PROVIDERS: tuple[str, ...] = (
     "js.stripe.com",                      # Stripe Elements / Checkout
     "adyen.com",                          # Adyen (checkoutshopper-*.adyen.com)
@@ -72,7 +75,16 @@ def frame_allowed(site: str, frame_url: str, kind: str) -> bool:
         return True
     if registrable(fh) == registrable(site):
         return True
-    return kind in ("card", "cvc", "otp") and any(_matches(fh, p) for p in PAYMENT_PROVIDERS)
+    return kind in FOREIGN_OK
+
+
+FOREIGN_OK = ("card", "cvc", "otp")
+
+
+def foreign(site: str, frame_host: str) -> bool:
+    """A frame on another domain that isn't a known payment provider: warn the first time."""
+    return (registrable(frame_host) != registrable(site)
+            and not any(_matches(frame_host, p) for p in PAYMENT_PROVIDERS))
 
 
 def check(site: str, frame_url: str, kind: str) -> None:

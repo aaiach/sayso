@@ -48,9 +48,10 @@ async def fill(page, approver: Approver, parts: dict[str, tg.Target], choice: di
     found = await locate(page, parts)
     first = next(iter(found.values()))[0]
     req, ident = await common.request(page, first, "card",
-                                      " · ".join(x for x in (name, label, grants.describe()) if x))
+                                      " · ".join(x for x in (name, label, grants.describe()) if x),
+                                      frames=tuple(f for f, _ in found.values()))
     k = grants.key(ident.host, ident.sha256, "vault", card["id"])
-    grant = grants.use(k)
+    grant = None if req.new_frames else grants.use(k)     # a frame never approved: ask again
     reused = grant is not None
     if not reused:
         if not common.approve(approver, req, ident):

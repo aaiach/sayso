@@ -12,6 +12,10 @@ use from your phone with one tap, and type codes or CVCs there when a site asks.
 - **Agent points, broker writes.** The agent finds the login, 2FA or checkout step and asks the
   broker to fill it. The broker checks the site (HTTPS, certificate fingerprint, frame rules),
   gets your approval, and types the secret as real keystrokes. The agent only gets a status.
+- **You decide where a card goes.** Passwords only go to the site's own domain. A card or code
+  may go into a payment company's frame: known providers are listed, and for any other the
+  approval warns you the first time on that site ("goes into a frame from pay.example.net"),
+  then remembers your answer. A missing provider never blocks a payment.
 - **Secrets you type** at approval time (SMS codes, passwords, card details, CVC) are typed by
   the broker into the field the agent pointed at, as real keystrokes, or chosen in the card's
   expiry dropdowns. The agent never sees them. If a value doesn't get in (a pop-up, a field that

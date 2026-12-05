@@ -7,12 +7,15 @@ from ..approval import Approver, Request
 from ..browser import cdp, identity
 
 
-async def request(page, frame, kind: str, label: str, asks: tuple = ()) -> tuple[Request, identity.Identity]:
-    """`asks`: the secrets the user will type when approving, as (what, length hint or None)."""
+async def request(page, frame, kind: str, label: str, asks: tuple = (),
+                  frames: tuple = ()) -> tuple[Request, identity.Identity]:
+    """`asks`: the secrets the user will type when approving, as (what, length hint or None).
+    `frames`: every frame the approval covers when there are several (vault card fields)."""
     ident = await identity.read(page)
+    new = trust_store.new_frames(ident.host, [cdp.host(f.url) for f in (frames or (frame,))])
     req = Request(kind, ident.host, cdp.host(frame.url), label, await cdp.detect_amount(page),
                   f"{ident.subject} by {ident.issuer}, sha256 {ident.sha256[:16]}…",
-                  trust_store.warnings(ident), asks)
+                  trust_store.frame_warnings(ident.host, new) + trust_store.warnings(ident), asks, new)
     return req, ident
 
 
@@ -30,7 +33,7 @@ async def length_hint(field) -> int | None:
 def approve(approver: Approver, req: Request, ident: identity.Identity) -> bool:
     if not approver.approve(req):
         return False
-    trust_store.remember(ident)
+    trust_store.remember(ident, req.new_frames)
     return True
 
 

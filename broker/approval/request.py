@@ -17,6 +17,7 @@ class Request:
     certificate: str = ""     # "<subject> by <issuer>, sha256 <fp…>" as Chrome sees it
     warnings: tuple[str, ...] = ()   # from trust_store (first visit, new cert, other issuer)
     asks: tuple[tuple[str, int | None], ...] = ()   # secrets the user types: (what, length hint)
+    new_frames: tuple[str, ...] = ()  # foreign frames this approval would be the first for (warned)
 
 
 # AZERTY (fr / fr-mac) top row without Shift -> digits, so numeric codes can be typed either way.

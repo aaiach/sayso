@@ -21,15 +21,16 @@ def test_cards_same_site():
     assert ok("secure.example.com", "https://pay.example.com/x", "cvc")
     assert ok("www.example.co.uk", "https://payments.example.co.uk/", "card")
     assert ok("shop.example.com", "https://js.stripe.com/v3/", "card")             # provider list kept
-    assert no("www.example.com", "https://pay.example.org/", "card")              # other domain
+    assert ok("www.example.com", "https://pay.example.org/", "card")              # other domain: warned
     assert no("www.example.com", "http://pay.example.com/", "card")               # not HTTPS
-    assert no("www.example.co.uk", "https://evil.co.uk/", "card")                 # public suffix
-    assert no("shop.github.io", "https://evil.github.io/", "card")                # other tenant
-    assert no("10.0.0.1", "https://20.0.0.1/", "card")
-    assert ok("www.example.com", "https://prd.payment.amadeus.com/checkout/pan.html", "card")
-    assert ok("www.example.com", "https://up.cybersource.com/uc/v1/x", "cvc")
-    assert no("www.example.com", "https://amadeus.com/", "card")                  # only its payment hosts
-    assert no("www.example.com", "https://payment.amadeus.com.evil.example/", "card")
+    assert policy.foreign("www.example.co.uk", "evil.co.uk")                      # public suffix
+    assert policy.foreign("shop.github.io", "evil.github.io")                     # other tenant
+    assert policy.foreign("10.0.0.1", "20.0.0.1")
+    assert not policy.foreign("secure.example.com", "pay.example.com")
+    assert not policy.foreign("www.example.com", "js.stripe.com")                 # known provider
+    assert not policy.foreign("www.example.com", "prd.payment.amadeus.com")
+    assert policy.foreign("www.example.com", "amadeus.com")                       # only its payment hosts
+    assert policy.foreign("www.example.com", "payment.amadeus.com.evil.example")
 
 
 def test_other_kinds():
@@ -37,7 +38,10 @@ def test_other_kinds():
     assert no("www.example.com", "https://js.stripe.com/", "password")             # providers: cards, codes
     assert ok("www.example.com", "https://js.stripe.com/", "otp")
     assert no("www.example.com", "https://js.stripe.com/", "text")
-    assert no("shop.github.io", "https://evil.github.io/", "otp")
+    assert ok("shop.github.io", "https://evil.github.io/", "otp")                 # codes: warned
+    assert no("shop.github.io", "https://evil.github.io/", "password")            # never foreign
+    assert no("www.example.com", "https://pay.example.org/", "text")
+    assert no("www.example.com", "https://pay.example.org/", "file")
     assert no("www.example.com", "https://www.example.com/", "unknown")
 
 
