@@ -26,11 +26,17 @@ def test_cards_same_site():
     assert no("www.example.co.uk", "https://evil.co.uk/", "card")                 # public suffix
     assert no("shop.github.io", "https://evil.github.io/", "card")                # other tenant
     assert no("10.0.0.1", "https://20.0.0.1/", "card")
+    assert ok("www.example.com", "https://prd.payment.amadeus.com/checkout/pan.html", "card")
+    assert ok("www.example.com", "https://up.cybersource.com/uc/v1/x", "cvc")
+    assert no("www.example.com", "https://amadeus.com/", "card")                  # only its payment hosts
+    assert no("www.example.com", "https://payment.amadeus.com.evil.example/", "card")
 
 
 def test_other_kinds():
     assert ok("www.example.com", "https://login.example.com/", "password")
-    assert no("www.example.com", "https://js.stripe.com/", "password")             # providers: cards only
+    assert no("www.example.com", "https://js.stripe.com/", "password")             # providers: cards, codes
+    assert ok("www.example.com", "https://js.stripe.com/", "otp")
+    assert no("www.example.com", "https://js.stripe.com/", "text")
     assert no("shop.github.io", "https://evil.github.io/", "otp")
     assert no("www.example.com", "https://www.example.com/", "unknown")
 

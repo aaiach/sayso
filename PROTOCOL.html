@@ -339,7 +339,7 @@ outer    HTTPS to the relay (Tailscale Serve certificate, or yours); defence in 
       <tr><td>No replay</td><td>One handshake per request, 2-minute expiry</td><td>Noise ephemeral keys</td></tr>
       <tr><td>Answers stay secret later</td><td>Fresh ephemeral keys on both sides for message 2</td><td>Noise forward secrecy</td></tr>
       <tr><td>Page unchanged since approval</td><td>Site and certificate fingerprint re-checked right before typing</td><td>TLS identity, trust on first use</td></tr>
-      <tr><td>Secrets go only where they belong</td><td>Every secret only into the site's own registrable domain (Public Suffix List, so tenants of a shared host never match); cards also into a known payment provider's frame</td><td>Password-manager origin rules</td></tr>
+      <tr><td>Secrets go only where they belong</td><td>Every secret only into the site's own registrable domain (Public Suffix List, so tenants of a shared host never match); cards and one-time codes also into a known payment provider's frame</td><td>Password-manager origin rules</td></tr>
       <tr><td>The agent never holds a secret</td><td>It passes locations, never values or code; results are masked; errors from libraries are reported by type only. A CI test pushes marker secrets through every path and fails on any leak</td><td>1Password for Claude</td></tr>
       <tr><td>No man in the middle at pairing</td><td>Handshake keyed with K from the QR code, never sent to the relay, plus a fingerprint check and a yes</td><td>Noise PSK modes, QR device linking (Signal, WhatsApp)</td></tr>
     </tbody>

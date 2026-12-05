@@ -5,7 +5,8 @@
   (login.example.com or pay.example.com on www.example.com). Registrable domains come from the
   Public Suffix List, so two tenants of a shared host (a.github.io, b.github.io) never match;
   IP addresses only match themselves. Frames must be HTTPS (Chrome blocks bad certificates).
-- card / cvc may also go into a frame from a known payment provider. Never another foreign frame.
+- card / cvc may also go into a frame from a known payment provider, and so may a one-time code
+  (card checks such as Click to Pay or 3-D Secure ask for it there). Never another foreign frame.
 
 The user's approval (which shows the real origin and certificate) is the per-site decision.
 """
@@ -32,6 +33,8 @@ PAYMENT_PROVIDERS: tuple[str, ...] = (
     "pay-iberia-pci.indra-netplus.com",   # Indra card frames (used by some airlines)
     "realexpayments.com",                 # Global Payments / Comercia hosted payment page
     "redsys.es",                          # Redsys (most Spanish banks' card terminals)
+    "payment.amadeus.com",                # Amadeus Payment (airline checkouts)
+    "cybersource.com",                    # Cybersource Unified Checkout / Flex (Visa)
 )
 
 KINDS = ("password", "otp", "text", "file", "card", "cvc")
@@ -69,7 +72,7 @@ def frame_allowed(site: str, frame_url: str, kind: str) -> bool:
         return True
     if registrable(fh) == registrable(site):
         return True
-    return kind in ("card", "cvc") and any(_matches(fh, p) for p in PAYMENT_PROVIDERS)
+    return kind in ("card", "cvc", "otp") and any(_matches(fh, p) for p in PAYMENT_PROVIDERS)
 
 
 def check(site: str, frame_url: str, kind: str) -> None:
