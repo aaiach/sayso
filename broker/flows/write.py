@@ -43,10 +43,18 @@ async def type_into(page, frame, locator, secret: str, ident: Identity, click: b
     await _focus(page, frame, locator, click)
     try:
         x11.type_secret(secret)
+        await page.wait_for_timeout(300)
+        return _checked(await cdp.masked(locator, expect=secret))
     finally:
         secret = None
-    await page.wait_for_timeout(300)
-    return await cdp.masked(locator)
+
+
+def _checked(r: dict) -> dict:
+    """A field holding something other than what was typed (a key the layout swapped) is not
+    filled, whatever its length."""
+    if r.pop("same", None) is False:
+        r.update(filled=False, mismatch=True)
+    return r
 
 
 async def type_boxes(page, frame, boxes: list, secret: str, ident: Identity) -> dict:
@@ -63,10 +71,13 @@ async def type_boxes(page, frame, boxes: list, secret: str, ident: Identity) -> 
             await _focus(page, frame, boxes[i], click=not await focus.is_focused(frame, boxes[i]))
             x11.type_secret(ch)
             await page.wait_for_timeout(150)
+        got = [await cdp.masked(b, expect=c) for b, c in zip(boxes, secret)]
     finally:
         secret = ch = None
-    lengths = [(await cdp.masked(b))["length"] for b in boxes]
-    return {"filled": all(x == 1 for x in lengths[:n]), "length": sum(lengths), "boxes": len(boxes)}
+    lengths = [g["length"] for g in got]
+    bad = any(g["same"] is False for g in got)
+    return {"filled": all(x == 1 for x in lengths[:n]) and not bad, "length": sum(lengths),
+            "boxes": len(boxes), **({"mismatch": True} if bad else {})}
 
 
 async def type_in_chrome_prompt(page, secret: str, ident: Identity) -> dict:

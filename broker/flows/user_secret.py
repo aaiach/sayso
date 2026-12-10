@@ -46,7 +46,7 @@ async def fill(page, approver: Approver, t: tg.Target, what: str, label: str) ->
         raise BrokerError(f"{masked(r)}; {RETRY_HINT}" if retry else masked(r)) from None
     out = {"status": "filled" if ok else "partial", "typed_length": r["length"],
            "expected_length": n, "frame": cdp.host(frame.url),
-           **{x: r[x] for x in ("boxes", "month", "year") if x in r}}
+           **{x: r[x] for x in ("boxes", "month", "year", "mismatch") if x in r}}
     if grant:
         out["reused_approval"] = True
     if retry:

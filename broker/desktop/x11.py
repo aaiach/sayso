@@ -1,6 +1,6 @@
 """Real X11 input and screen capture. Knows nothing about Chrome or web pages.
 
-Tools: xdotool (windows, mouse, keyboard). X11 only (blocked on
+Tools: xdotool (windows, mouse, keypad digits), XTest via keymap.py (other characters). X11 only (blocked on
 Wayland). Input needs an unlocked desktop. Captures are on-screen pixels, so the window
 must be visible.
 """
@@ -11,6 +11,7 @@ import subprocess
 from dataclasses import dataclass
 
 from ..errors import BrokerError
+from . import keymap
 
 os.environ.setdefault("DISPLAY", ":0")
 
@@ -106,18 +107,22 @@ def type_secret(secret: str) -> None:
     """Type a secret as real keystrokes into the focused element. Digits go through the keypad
     (KP_0..KP_9): on layouts where the top row needs Shift (French AZERTY) the top-row digit
     arrives with Shift held, which strict card fields reject; keypad digits arrive the same on
-    every layout. Everything is passed on stdin (never argv, so not visible in ps); output
-    discarded unread."""
+    every layout. Other characters are resolved in the active keyboard layout (keymap.py), so
+    multi-layout set-ups can't swap them. Digits go to xdotool on stdin (never argv); output
+    discarded unread. Every character is checked typeable before the first keystroke."""
     ok = True
+    kb = keymap.Keyboard()
     try:
+        kb.prepare("".join(r for d, r in _runs(secret) if not d))
         for digits, run in _runs(secret):
             if digits:
                 r = _xdo("-", timeout=30, stdin="key --delay 60 " + " ".join(f"KP_{c}" for c in run) + "\n")
+                ok = ok and r.returncode == 0
+                del r
             else:
-                r = _xdo("type", "--delay", "60", "--file", "-", timeout=30, stdin=run)
-            ok = ok and r.returncode == 0
-            del r
+                kb.type(run)
     finally:
         secret = run = None
+        kb.close()
     if not ok:
         raise BrokerError("typing failed")

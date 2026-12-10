@@ -4,6 +4,7 @@ their arguments in errors. Reads are masked (lengths, last 4, filled or not).
 """
 from __future__ import annotations
 
+import hmac
 import re
 import subprocess
 
@@ -69,13 +70,29 @@ async def to_screen(page, x: float, y: float) -> tuple[int, int]:
             int(g["sy"] + (g["oh"] - g["ih"]) - border + y * g["dpr"]))
 
 
-async def masked(locator, last4: bool = False) -> dict:
-    """Masked facts about a field's value. Never returns the value."""
+FORMATTING = re.compile(r"[\s\-/]")
+MASK_CHARS = set("•●*∙·")
+
+
+def same(value: str, expected: str) -> bool | None:
+    """Does the field hold exactly what was typed? Spaces, dashes and slashes a site inserts
+    (card numbers, expiry) are ignored. None if the field shows a masked display instead."""
+    if MASK_CHARS & set(value) and not MASK_CHARS & set(expected):
+        return None
+    return hmac.compare_digest(FORMATTING.sub("", value).encode(), FORMATTING.sub("", expected).encode())
+
+
+async def masked(locator, last4: bool = False, expect: str | None = None) -> dict:
+    """Masked facts about a field's value. Never returns the value. With `expect`, also
+    "same": whether the value matches it (a yes/no, never the value or a diff)."""
     v = await locator.input_value()
     out = {"filled": bool(v), "length": len(v)}
     if last4:
         d = re.sub(r"\D", "", v)
         out.update(digits=len(d), last4=d[-4:] if len(d) >= 12 else "")
+    if expect is not None:
+        out["same"] = same(v, expect)
+        expect = None
     del v
     return out
 

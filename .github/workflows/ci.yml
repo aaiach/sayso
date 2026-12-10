@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: sudo apt-get update && sudo apt-get install -y xdotool xvfb
+      - run: sudo apt-get update && sudo apt-get install -y xdotool xvfb x11-xkb-utils
       - run: pip install .
       - name: Leak canary
         env:
@@ -45,3 +45,9 @@ jobs:
         run: |
           export SAYSO_TEST_CHROME="$(command -v google-chrome || command -v chromium)"
           xvfb-run -a python tests/e2e_leak_canary.py
+      - name: Typing on every keyboard layout (each in its own Xvfb)
+        env:
+          PYTHONPATH: .
+        run: |
+          export SAYSO_TEST_CHROME="$(command -v google-chrome || command -v chromium)"
+          python tests/e2e_layouts.py
